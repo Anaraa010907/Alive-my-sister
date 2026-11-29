@@ -25,9 +25,15 @@ canvas{position:fixed;left:0;top:0;display:block}
 #bSwitch.pulse{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(208,52,58,0)}50%{box-shadow:0 0 0 9px rgba(208,52,58,.35);border-color:rgba(255,130,130,.8)}}
 @media (prefers-reduced-motion:reduce){#bSwitch.pulse{animation:none;border-color:rgba(255,130,130,.8)}}
+#paper{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.55;mix-blend-mode:soft-light;background-size:384px 384px}
 #grain{position:fixed;inset:-128px;z-index:3;pointer-events:none;opacity:.06;mix-blend-mode:overlay;animation:grain .5s steps(4) infinite}
 @keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-37px,21px)}50%{transform:translate(19px,-44px)}75%{transform:translate(-11px,53px)}100%{transform:translate(0,0)}}
 @media (prefers-reduced-motion:reduce){#grain{animation:none}}
+#twintro{position:fixed;inset:0;z-index:40;display:none;background:#000}
+#twintro.on{display:block}
+#twintro video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#twintro .skip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));padding:10px 18px;border:1px solid rgba(240,230,210,.35);border-radius:999px;background:rgba(0,0,0,.35);color:#efe6d2;font:500 14px/1 system-ui,sans-serif;letter-spacing:.08em;opacity:.4;transition:opacity .3s;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#twintro .skip.on,#twintro .skip:hover,#twintro .skip:focus-visible{opacity:1}
 #twpz{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);touch-action:manipulation}
 #twpz.open{display:flex}
 #twpz .f{width:min(820px,96vw);height:min(370px,94vh);background:#0d0c0b;border:1px solid rgba(255,255,255,.14);border-radius:14px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden}
@@ -62,6 +68,8 @@ canvas{position:fixed;left:0;top:0;display:block}
 <script src="js/puzzles-b.js"></script>
 <script src="js/levels/ch1.js"></script>
 <script src="js/levels/ch2.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/intro.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/game.js"></script>
 </body>

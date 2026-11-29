@@ -3,7 +3,7 @@
   "num": 1,
   "name": "Boot + title + portrait rotate overlay",
   "status": "PASS",
-  "secs": 6.2,
+  "secs": 6.4,
   "error": null,
   "checks": [
    {
@@ -14,9 +14,9 @@
    },
    {
     "ok": true,
-    "msg": "title shows Ганцаараа тоглох / Онлайн тоглох / Бүлгүүд",
+    "msg": "title shows Ганцаараа тоглох / Онлайн тоглох / Бүлгүүд / Эхлэлийн бичлэг",
     "shim": false,
-    "info": "[\"Ганцаараа тоглох\", \"Онлайн тоглох\", \"Бүлгүүд\"]"
+    "info": "[\"Ганцаараа тоглох\", \"Онлайн тоглох\", \"Бүлгүүд\", \"Эхлэлийн бичлэг\"]"
    },
    {
     "ok": true,
@@ -83,9 +83,21 @@
   "num": 2,
   "name": "Solo ch1 playthrough, one world per screen, ⇅",
   "status": "PASS",
-  "secs": 3.4,
+  "secs": 6.8,
   "error": null,
   "checks": [
+   {
+    "ok": true,
+    "msg": "first solo start plays the opening film over the title",
+    "shim": false,
+    "info": "{\"on\": true, \"vis\": true, \"t\": 1.410111, \"mode\": \"title\"}"
+   },
+   {
+    "ok": true,
+    "msg": "«Алгасах» skips the film and remembers it (tw.introSeen)",
+    "shim": false,
+    "info": null
+   },
    {
     "ok": true,
     "msg": "Ганцаараа тоглох starts ch1 in solo mode",
@@ -96,7 +108,7 @@
     "ok": true,
     "msg": "solo: one panel per frame, the active (brother) world only",
     "shim": false,
-    "info": "[\"АХ · АМЬД ЕРТӨНЦ\"]"
+    "info": "[\"АХ - АМЬД ЕРТӨНЦ\"]"
    },
    {
     "ok": true,
@@ -108,13 +120,13 @@
     "ok": true,
     "msg": "tapping ⇅ switches the whole view to the sister world",
     "shim": false,
-    "info": "{\"active\": 1, \"lbl\": [\"ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
+    "info": "{\"active\": 1, \"lbl\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
    },
    {
     "ok": true,
     "msg": "sky colour: sepia living world vs cold dead world",
     "shim": false,
-    "info": "{\"w0\": [78, 71, 59], \"w1\": [39, 40, 43]}"
+    "info": "{\"w0\": [82, 54, 28], \"w1\": [99, 102, 107]}"
    },
    {
     "ok": true,
@@ -161,6 +173,7 @@
   ],
   "notes": [],
   "shots": [
+   "tests/qa/shots/02_intro_film.png",
    "tests/qa/shots/02_ch1_brother_view.png",
    "tests/qa/shots/02_ch1_sister_view.png",
    "tests/qa/shots/02_ch1_end.png"
@@ -170,7 +183,7 @@
   "num": 3,
   "name": "Solo ch2 playthrough with real puzzle overlays, dark zone, ghost map, shadow wolf",
   "status": "PASS*",
-  "secs": 25.6,
+  "secs": 32.1,
   "error": null,
   "checks": [
    {
@@ -207,7 +220,7 @@
     "ok": true,
     "msg": "C: clue stone shows the 4 generated symbols in order",
     "shim": true,
-    "info": "{\"dom\": [\"ulzii\", \"fire\", \"wave\", \"khas\"], \"answer\": \"Өлзий хээ → Гал → Долгион → Хас\"}"
+    "info": "{\"dom\": [\"horn\", \"mountain\", \"sun\", \"moon\"], \"answer\": \"Эвэр хээ → Уул → Нар → Сар\"}"
    },
    {
     "ok": true,
@@ -255,13 +268,13 @@
     "ok": true,
     "msg": "D: seenBy:'other' SW1 is NOT drawn in the brother's view",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ · АМЬД ЕРТӨНЦ\"], \"art\": []}"
+    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"art\": []}"
    },
    {
     "ok": true,
     "msg": "D: SW1 is drawn (as a shadow) in the sister's view",
     "shim": false,
-    "info": "{\"lbl\": [\"ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ\"], \"art\": [\"SW1\"]}"
+    "info": "{\"lbl\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"], \"art\": [\"SW1\"]}"
    },
    {
     "ok": true,
@@ -279,7 +292,7 @@
     "ok": true,
     "msg": "E: each step shows the landmark from the map on a door (positions differ from the map)",
     "shim": true,
-    "info": "Овоолсон чулуу [3] → Худаг [3] → Овоолсон чулуу [3] → Морины гавал [3]"
+    "info": "Морины гавал [1] → Гавал [3] → Гавал [3] → Морины гавал [3]"
    },
    {
     "ok": true,
@@ -291,19 +304,19 @@
     "ok": true,
     "msg": "E: living world is black inside the cave except a circle around the brother",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ · АМЬД ЕРТӨНЦ\"], \"cx\": 2461, \"near\": 56.6, \"nearN\": 30, \"farMax\": 5, \"farAvg\": 0, \"farN\": 2400, \"outside\": 89.8, \"outsideN\": 660}"
+    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"cx\": 2461, \"near\": 114, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1332, \"farAt\": [2365, 40], \"outside\": 47.1, \"outsideN\": 396}"
    },
    {
     "ok": true,
     "msg": "E: sister's view draws the blue ghost map of the cave",
     "shim": false,
-    "info": "{\"cave\": 460, \"elsewhere\": 0}"
+    "info": "{\"cave\": 320, \"elsewhere\": 0}"
    },
    {
     "ok": true,
     "msg": "E: ghost map shows the brother as a small light",
     "shim": false,
-    "info": "234"
+    "info": "235"
    },
    {
     "ok": true,
@@ -315,13 +328,13 @@
     "ok": true,
     "msg": "F: sister stele shows code positions 1-2",
     "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ3B\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"split\"}, \"tiles\": [[0, 3], [1, 2]]}"
+    "info": "{\"pz\": {\"id\": \"PZ3B\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"split\"}, \"tiles\": [[0, 0], [1, 0]]}"
    },
    {
     "ok": true,
     "msg": "F: brother stele shows positions 3-4",
     "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ3A\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"split\"}, \"tiles\": [[2, 0], [3, 3]]}"
+    "info": "{\"pz\": {\"id\": \"PZ3A\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"split\"}, \"tiles\": [[2, 5], [3, 4]]}"
    },
    {
     "ok": true,
@@ -339,7 +352,7 @@
     "ok": true,
     "msg": "G: call lures S2 under the trunk, sister drops and runs past",
     "shim": false,
-    "info": "{\"mode\": \"play\", \"stage\": 9, \"deaths\": 0, \"active\": 1, \"b\": [3192, 190, false], \"s\": [3518, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1903, \"st\": \"patrol\", \"face\": -1}, \"S2\": {\"x\": 3204, \"st\": \"search\", \"face\": -1}, \"W2\": {\"x\": 3426, \"st\": \"patrol\", \"face\": 1}}"
+    "info": "{\"mode\": \"play\", \"stage\": 9, \"deaths\": 0, \"active\": 1, \"b\": [3192, 190, false], \"s\": [3518, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1891, \"st\": \"patrol\", \"face\": -1}, \"S2\": {\"x\": 3204, \"st\": \"search\", \"face\": -1}, \"W2\": {\"x\": 3438, \"st\": \"patrol\", \"face\": 1}}"
    },
    {
     "ok": true,
@@ -363,7 +376,7 @@
     "ok": true,
     "msg": "H: tapped rhythm (Space short/hold) matches the clue",
     "shim": true,
-    "info": "{\"beats\": [1, 1, 1, 1, 0, 0], \"dom\": [1, 1, 1, 1, 0, 0], \"answer\": \"урт, урт, урт, урт, богино, богино  (— — — — • •)\"}"
+    "info": "{\"beats\": [1, 1, 0, 1, 1, 0], \"dom\": [1, 1, 0, 1, 1, 0], \"answer\": \"урт, урт, богино, урт, урт, богино  (— — • — — •)\"}"
    },
    {
     "ok": true,
@@ -375,7 +388,7 @@
     "ok": true,
     "msg": "ch2 ends (mode done, chapterEnd, 0 deaths)",
     "shim": false,
-    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 11, \"deaths\": 0, \"active\": 1, \"b\": [3942, 190, false], \"s\": [3944, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1796, \"st\": \"patrol\", \"face\": 1}, \"S2\": {\"x\": 3318, \"st\": \"idle\", \"face\": 1}, \"W2\": {\"x\": 3411, \"st\": \"patrol\", \"face\": -1}}, \"time\": 109.3}"
+    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 11, \"deaths\": 0, \"active\": 1, \"b\": [3942, 190, false], \"s\": [3944, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1796, \"st\": \"patrol\", \"face\": 1}, \"S2\": {\"x\": 3318, \"st\": \"idle\", \"face\": 1}, \"W2\": {\"x\": 3419, \"st\": \"patrol\", \"face\": -1}}, \"time\": 109.3}"
    },
    {
     "ok": true,
@@ -408,14 +421,14 @@
   "num": 4,
   "name": "Online two tabs (real lobby + net.js ?net=local)",
   "status": "PASS*",
-  "secs": 40.3,
+  "secs": 56.6,
   "error": null,
   "checks": [
    {
     "ok": true,
     "msg": "A: Өрөө үүсгэх -> 4-letter code (local transport, host)",
     "shim": false,
-    "info": "QGWW"
+    "info": "DYJU"
    },
    {
     "ok": true,
@@ -433,13 +446,13 @@
     "ok": true,
     "msg": "host Эхлэх: both start ch2 online, roles 0/1, same seed",
     "shim": false,
-    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 725840089, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 725840089, \"ew\": [1], \"sw\": \"none\"}}"
+    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [1], \"sw\": \"none\"}}"
    },
    {
     "ok": true,
     "msg": "each page simulates only its world's enemies; ⇅ hidden online",
     "shim": false,
-    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 725840089, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 725840089, \"ew\": [1], \"sw\": \"none\"}}"
+    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [1], \"sw\": \"none\"}}"
    },
    {
     "ok": true,
@@ -451,13 +464,13 @@
     "ok": true,
     "msg": "both pages show only their own world",
     "shim": false,
-    "info": "{\"A\": [\"АХ · АМЬД ЕРТӨНЦ\"], \"B\": [\"ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
+    "info": "{\"A\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"B\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
    },
    {
     "ok": true,
     "msg": "A: ◎ at CL1 shows the clue (brother screen)",
     "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ1\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"symbols\"}, \"seq\": [\"wave\", \"horn\", \"ulzii\", \"mountain\"]}"
+    "info": "{\"pz\": {\"id\": \"PZ1\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"symbols\"}, \"seq\": [\"ulzii\", \"fire\", \"wave\", \"mountain\"]}"
    },
    {
     "ok": true,
@@ -499,13 +512,13 @@
     "ok": true,
     "msg": "A: cave is black except a circle around the brother",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ · АМЬД ЕРТӨНЦ\"], \"cx\": 2462, \"near\": 59.1, \"nearN\": 30, \"farMax\": 5, \"farAvg\": 0, \"farN\": 2500, \"outside\": 71.7, \"outsideN\": 264}"
+    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"cx\": 2462, \"near\": 183.7, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1850, \"farAt\": [2365, 40], \"outside\": 14.3, \"outsideN\": 22}"
    },
    {
     "ok": true,
     "msg": "B: ghost map of A's cave + brother light (from the network position)",
     "shim": false,
-    "info": "{\"blue\": 498, \"light\": 217, \"bx\": 2462}"
+    "info": "{\"blue\": 406, \"light\": 195, \"bx\": 2462}"
    },
    {
     "ok": true,
@@ -582,18 +595,18 @@
   "num": 5,
   "name": "Puzzle module suites (tests/puzzles, tests/puzzles-b)",
   "status": "PASS",
-  "secs": 132.4,
+  "secs": 119.4,
   "error": null,
   "checks": [
    {
     "ok": true,
-    "msg": "tests/puzzles/test_puzzles.py: exit 0, 43 ok, 0 FAIL (113s)",
+    "msg": "tests/puzzles/test_puzzles.py: exit 0, 43 ok, 0 FAIL (103s)",
     "shim": false,
     "info": "[\"ALL OK\"]"
    },
    {
     "ok": true,
-    "msg": "tests/puzzles-b/test_puzzles_b.py: exit 0, 75 ok, 0 FAIL (19s)",
+    "msg": "tests/puzzles-b/test_puzzles_b.py: exit 0, 75 ok, 0 FAIL (17s)",
     "shim": false,
     "info": "[\"all checks passed\"]"
    }
@@ -605,20 +618,20 @@
   "num": 6,
   "name": "Performance: ch2, 600 updates+renders < 4 s",
   "status": "PASS",
-  "secs": 8.8,
+  "secs": 14.0,
   "error": null,
   "checks": [
    {
     "ok": true,
-    "msg": "ch2 start, 8 enemies: 600 x (update+render) = 329 ms (0.55 ms/frame), limit 4000",
+    "msg": "ch2 start, 8 enemies: 600 x (update+render) = 212 ms (0.35 ms/frame), limit 4000",
     "shim": false,
-    "info": "328.8"
+    "info": "212.1"
    },
    {
     "ok": true,
-    "msg": "cave (ghost map + dark zone in view): 600 x (update+render) = 168 ms (0.28 ms/frame)",
+    "msg": "cave (ghost map + dark zone in view): 600 x (update+render) = 263 ms (0.44 ms/frame)",
     "shim": false,
-    "info": "168.3"
+    "info": "262.6"
    },
    {
     "ok": true,
@@ -628,8 +641,8 @@
    }
   ],
   "notes": [
-   "info (not a pass/fail criterion): forcing a raster flush every frame (1-px getImageData), dpr 2 software raster: 14.3 ms/frame",
-   "info: real rAF loop, dpr 2 (1688x780 canvas), headless software raster: 59.3 fps, frame p50 16.7 ms, p95 16.8 ms (dpr 1 holds 60 fps)"
+   "info (not a pass/fail criterion): forcing a raster flush every frame (1-px getImageData), dpr 2 software raster: 30.3 ms/frame",
+   "info: real rAF loop, dpr 2 (1688x780 canvas), headless software raster: 44.4 fps, frame p50 16.7 ms, p95 33.4 ms (dpr 1 holds 60 fps)"
   ],
   "shots": [
    "tests/qa/shots/06_perf_cave_sister.png"

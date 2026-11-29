@@ -426,7 +426,12 @@ function leaveToTitle(){
 }
 
 var ACTIONS = {
-  solo: function(){ goLandscape(); var t = continueTarget(); startGame(t ? t.id : 'ch1'); },
+  solo: function(){
+    goLandscape(); var t = continueTarget(), id = t ? t.id : 'ch1';
+    if(id === 'ch1' && TW.intro && !TW.intro.seen()){ call('unlockAudio'); TW.intro.play(function(){ startGame('ch1'); }); return; }
+    startGame(id);
+  },
+  intro: function(){ if(!TW.intro) return; goLandscape(); call('unlockAudio'); TW.intro.play(function(){ if(lastKeyboard) focusPrimary(el.title); }); },
   start: function(){ ACTIONS.solo(); },
   online: openLobby,
   chapters: openChapters,
@@ -527,7 +532,8 @@ function buildTitle(){
   el.tChapters = btn('Бүлгүүд', 'chapters', 'twui-btn--ghost');
   el.tColSolo = h('div', 'twui-tcol', null, [el.tSolo, el.tCont]);
   el.tColOnline = h('div', 'twui-tcol', null, [el.tOnline, h('span', 'twui-capline', { id: 'twui-oncap' }, 'Хоёр утсаар, хамтдаа')]);
-  el.tColCh = h('div', 'twui-tcol twui-tcol--sm', null, [el.tChapters, h('span', 'twui-capline', { 'aria-hidden': 'true' }, ' ')]);
+  el.tIntro = h('button', 'twui-linkbtn', { type: 'button', 'data-act': 'intro' }, 'Эхлэлийн бичлэг');
+  el.tColCh = h('div', 'twui-tcol twui-tcol--sm', null, [el.tChapters, el.tIntro]);
   el.keys = h('div', 'twui-keys', { role: 'list', 'aria-label': 'Удирдлага' });
   var inner = h('div', 'twui-inner twui-inner--title', null, [
     h('h1', 'twui-h1', null, 'ХОЁР ЕРТӨНЦ'),

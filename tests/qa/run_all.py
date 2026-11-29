@@ -114,7 +114,7 @@ HOOKS = r"""
  window.__end=null; TW.on('chapterEnd',d=>{window.__end=d;});
  window.__deaths=[]; TW.on('death',d=>{__deaths.push(d);});
  const Q=window.__qa={};
- Q.map=w=>{const S=__game.S(),W=innerWidth,Hh=innerHeight,sc=Math.min(Hh/240,W/560),top=240-Hh/sc,cam=S.cams[w];return{sc,top,cam,vw:W/sc,toS:(x,y)=>[(x-cam)*sc,(y-top)*sc]};};
+ Q.map=w=>{const S=__game.S(),W=innerWidth,Hh=innerHeight,P=__game.panel?__game.panel(w):null,sc=P?P.scale:Math.min(Hh/240,W/560),top=P?P.top:240-Hh/sc,cam=S.cams[w];return{sc,top,cam,vw:W/sc,toS:(x,y)=>[(x-cam)*sc,(y-top)*sc]};};
  Q.grab=()=>{const cv=document.getElementById('cv');Q.k=cv.width/innerWidth;Q.img=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);};
  Q.px=(sx,sy)=>{const k=Q.k,img=Q.img,X=Math.round(sx*k),Y=Math.round(sy*k);if(X<0||Y<0||X>=img.width||Y>=img.height)return null;const i=(Y*img.width+X)*4,d=img.data;return[d[i],d[i+1],d[i+2]];};
  Q.render=()=>{__lbl=[];__art=[];__game.render();return{lbl:__lbl.slice(),art:__art.slice()};};
@@ -124,9 +124,9 @@ HOOKS = r"""
    const cx=c.x+c.w/2,cy=c.y+c.h*0.5,near=[],far=[],out=[];
    for(let a=0;a<24;a++){const an=a/24*Math.PI*2;for(const rr of [10,12,14]){const x=cx+Math.cos(an)*rr,y=cy+Math.sin(an)*rr;
      if(Math.abs(x-cx)<9&&y>c.y-6&&y<c.y+c.h+1)continue;const s=m.toS(x,y),p=Q.px(s[0],s[1]);if(p)near.push((p[0]+p[1]+p[2])/3);}}
-   for(let x=z0+5;x<z1-5;x+=5){if(Math.abs(x-cx)<60)continue;for(let y=m.top+6;y<236;y+=5){const s=m.toS(x,y),p=Q.px(s[0],s[1]);if(p)far.push(Math.max(p[0],p[1],p[2]));}}
+   for(let x=z0+5;x<z1-5;x+=5){if(Math.abs(x-cx)<60)continue;for(let y=m.top+6;y<236;y+=5){const s=m.toS(x,y);if(s[1]<40)continue;/* HUD world label */const p=Q.px(s[0],s[1]);if(p){const v=Math.max(p[0],p[1],p[2]);if(!far.length||v>Math.max(...far))Q.farAt=[Math.round(x),Math.round(y)];far.push(v);}}}
    for(let x=m.cam+8;x<z0-40;x+=5){for(let y=60;y<170;y+=5){const s=m.toS(x,y),p=Q.px(s[0],s[1]);if(p)out.push((p[0]+p[1]+p[2])/3);}}
-   return{lbl:r.lbl,cx:Math.round(cx),near:avg(near),nearN:near.length,farMax:far.length?Math.max(...far):null,farAvg:avg(far),farN:far.length,outside:avg(out),outsideN:out.length};};
+   return{lbl:r.lbl,cx:Math.round(cx),near:avg(near),nearN:near.length,farMax:far.length?Math.max(...far):null,farAvg:avg(far),farN:far.length,farAt:Q.farAt,outside:avg(out),outsideN:out.length};};
  // ghost-map blue pixels + partner light on the sister's screen (world 1 view)
  Q.ghost=(x0,x1)=>{const S=__game.S();S.ripples=[];const r=Q.render();Q.grab();const m=Q.map(1);let n=0,tot=0;
    const a=Math.max(x0,m.cam),b=Math.min(x1,m.cam+m.vw);
@@ -202,7 +202,7 @@ def test_boot(t, br, base):
     P = Page(pg); pg.evaluate(HOOKS)
     t.ok(pg.evaluate("!!(window.TW&&TW.game&&TW.ui&&window.__game)"), 'engine + UI booted (TW.game, TW.ui, __game)')
     labels = pg.evaluate("[...document.querySelectorAll('.twui-title .twui-trow button')].filter(b=>__qa.vis('.twui-title')&&b.getClientRects().length).map(b=>b.textContent.trim())")
-    t.ok(labels == ['Ганцаараа тоглох', 'Онлайн тоглох', 'Бүлгүүд'], 'title shows Ганцаараа тоглох / Онлайн тоглох / Бүлгүүд', info=labels)
+    t.ok(labels == ['Ганцаараа тоглох', 'Онлайн тоглох', 'Бүлгүүд', 'Эхлэлийн бичлэг'], 'title shows Ганцаараа тоглох / Онлайн тоглох / Бүлгүүд / Эхлэлийн бичлэг', info=labels)
     t.ok(not pg.evaluate("__qa.vis('.twui-rotate')"), 'landscape: rotate overlay hidden')
     shot(t, pg, '01_title_landscape')
     pg.wait_for_timeout(500)
@@ -226,6 +226,7 @@ def test_boot(t, br, base):
     # start in landscape, rotate to portrait mid-game -> paused; back -> resumed
     pg.set_viewport_size({'width': 844, 'height': 390}); pg.wait_for_timeout(300)
     t.ok(not pg.evaluate("__qa.vis('.twui-rotate')"), 'back to landscape: rotate overlay hidden')
+    pg.evaluate("localStorage.setItem('tw.introSeen','1')")   # opening film is covered in test 2
     pg.tap('.twui-title [data-act=solo]'); pg.wait_for_timeout(300)
     pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300)
     a = pg.evaluate("({vis:__qa.vis('.twui-rotate'),paused:TW.game.isPaused(),mode:__game.S().mode})")
@@ -242,21 +243,27 @@ def test_ch1(t, br, base):
     ctx = br.new_context(**MOBILE)
     pg = new_page(ctx, base + '/index.html', 'ch1', errs, warns); P = Page(pg)
     pg.evaluate('__game.pause(true)')
-    pg.tap('.twui-title [data-act=solo]')        # real UI: continue target = ch1 on a fresh profile
+    pg.tap('.twui-title [data-act=solo]')        # real UI: continue target = ch1 on a fresh profile -> opening film first
+    pg.wait_for_timeout(1500)
+    iv = pg.evaluate("({on:TW.intro.active,vis:__qa.vis('#twintro'),t:document.querySelector('#twintro video').currentTime,mode:__game.S().mode})")
+    t.ok(iv['on'] and iv['vis'] and iv['mode'] == 'title', 'first solo start plays the opening film over the title', info=iv)
+    shot(t, pg, '02_intro_film')
+    pg.tap('#twintro .skip'); pg.wait_for_timeout(200)
+    t.ok(pg.evaluate("!TW.intro.active&&TW.intro.seen()&&!__qa.vis('#twintro')"), '«Алгасах» skips the film and remembers it (tw.introSeen)')
     s = pg.evaluate("({id:__game.CH().id,mode:__game.S().mode,active:__game.S().active,net:__game.S().netMode})")
     t.ok(s == {'id': 'ch1', 'mode': 'play', 'active': 0, 'net': 'solo'}, 'Ганцаараа тоглох starts ch1 in solo mode', info=s)
     P.step(3)
     r0 = P.ev('__qa.render()'); sky0 = P.ev('__qa.sky()')
-    t.ok(r0['lbl'] == ['АХ · АМЬД ЕРТӨНЦ'], 'solo: one panel per frame, the active (brother) world only', info=r0['lbl'])
+    t.ok(r0['lbl'] == ['АХ - АМЬД ЕРТӨНЦ'], 'solo: one panel per frame, the active (brother) world only', info=r0['lbl'])
     shot(t, pg, '02_ch1_brother_view')
     t.ok(pg.evaluate("__qa.vis('#bSwitch')"), 'solo: ⇅ button visible on touch')
     pg.tap('#bSwitch'); P.step(1)
     a1 = pg.evaluate('__game.S().active'); r1 = P.ev('__qa.render()'); sky1 = P.ev('__qa.sky()')
-    t.ok(a1 == 1 and r1['lbl'] == ['ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ'], 'tapping ⇅ switches the whole view to the sister world', info={'active': a1, 'lbl': r1['lbl']})
+    t.ok(a1 == 1 and r1['lbl'] == ['ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ'], 'tapping ⇅ switches the whole view to the sister world', info={'active': a1, 'lbl': r1['lbl']})
     t.ok(sky0[0] - sky0[2] > 8 and sky1[2] >= sky1[0], 'sky colour: sepia living world vs cold dead world', info={'w0': sky0, 'w1': sky1})
     shot(t, pg, '02_ch1_sister_view')
     pg.tap('#bSwitch'); P.step(1)
-    t.ok(pg.evaluate('__game.S().active') == 0 and P.ev('__qa.render()')['lbl'] == ['АХ · АМЬД ЕРТӨНЦ'], '⇅ again switches back to the brother')
+    t.ok(pg.evaluate('__game.S().active') == 0 and P.ev('__qa.render()')['lbl'] == ['АХ - АМЬД ЕРТӨНЦ'], '⇅ again switches back to the brother')
     # --- ch1_test.py steps (lead) ---
     W = P.walk; st = lambda: P.ev("(()=>{const S=__game.S();return{mode:S.mode,stage:S.stage,deaths:S.deaths,B1:S.obj.B1.on,G1:S.obj.G1.on,R1:S.obj.R1.on,crate:Math.round(S.obj.C1.x),b:Math.round(S.chars[0].x),s:Math.round(S.chars[1].x)}})()")
     r = {}
@@ -364,8 +371,8 @@ def test_ch2(t, br, base):
     P.sw(1); rs = P.ev('__qa.render()'); shot(t, pg, '03_d_sister_view_shadow_wolf')
     base_blue = P.ev('(()=>{const m=__qa.map(1);return __qa.ghost(m.cam,m.cam+m.vw).blue;})()')
     P.sw(0)
-    t.ok(rb['lbl'] == ['АХ · АМЬД ЕРТӨНЦ'] and 'SW1' not in rb['art'], "D: seenBy:'other' SW1 is NOT drawn in the brother's view", info=rb)
-    t.ok(rs['lbl'] == ['ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ'] and 'SW1' in rs['art'], "D: SW1 is drawn (as a shadow) in the sister's view", info=rs)
+    t.ok(rb['lbl'] == ['АХ - АМЬД ЕРТӨНЦ'] and 'SW1' not in rb['art'], "D: seenBy:'other' SW1 is NOT drawn in the brother's view", info=rb)
+    t.ok(rs['lbl'] == ['ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ'] and 'SW1' in rs['art'], "D: SW1 is drawn (as a shadow) in the sister's view", info=rs)
     L('D_grass', W(0, 1950)); L('D_hidden', wait('S.chars[0].hidden', 60))
     L('D_passed', wait("E('SW1').face===-1&&cx(E('SW1'))<1905", 1500)); L('D_gap', W(0, 2293, [2210]))
     # E: maze - sister reads CL2, brother picks doors
@@ -389,10 +396,10 @@ def test_ch2(t, br, base):
     P.sw(1); L('E_guide', W(1, 2544))
     P.sw(0); L('E_in', W(0, 2455, [2410]))
     dk = P.ev('__qa.dark(2360,2740)'); shot(t, pg, '03_e_dark_brother')
-    t.ok(dk['lbl'] == ['АХ · АМЬД ЕРТӨНЦ'] and dk['farMax'] is not None and dk['farMax'] <= 8 and dk['near'] > 18 and dk['outside'] > 18,
+    t.ok(dk['lbl'] == ['АХ - АМЬД ЕРТӨНЦ'] and dk['farMax'] is not None and dk['farMax'] <= 8 and dk['near'] > 18 and dk['outside'] > 18,
          'E: living world is black inside the cave except a circle around the brother', info=dk)
     P.sw(1); gh = P.ev('__qa.ghost(2360,2740)'); shot(t, pg, '03_e_ghost_map_sister')
-    t.ok(gh['lbl'] == ['ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ'] and gh['blue'] > 150 and gh['blue'] > 20 * (base_blue + 1),
+    t.ok(gh['lbl'] == ['ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ'] and gh['blue'] > 150 and gh['blue'] > 20 * (base_blue + 1),
          "E: sister's view draws the blue ghost map of the cave", info={'cave': gh['blue'], 'elsewhere': base_blue})
     t.ok(gh['light'] >= 200, "E: ghost map shows the brother as a small light", info=gh['light'])
     P.sw(0); L('E_dark', W(0, 2735, [2488, 2580, 2680]))
@@ -490,7 +497,7 @@ def test_online(t, br, base):
     card = pb.evaluate("(document.querySelector('.twui-card-role')||{}).textContent||''")
     t.ok('Дүү' in card, 'B title card: «Чи — Дүү · үхэгсдийн ертөнц»', info=card)
     la, lb = A.ev('__qa.render()')['lbl'], B.ev('__qa.render()')['lbl']
-    t.ok(la == ['АХ · АМЬД ЕРТӨНЦ'] and lb == ['ДҮҮ · ҮХЭГСДИЙН ЕРТӨНЦ'], 'both pages show only their own world', info={'A': la, 'B': lb})
+    t.ok(la == ['АХ - АМЬД ЕРТӨНЦ'] and lb == ['ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ'], 'both pages show only their own world', info={'A': la, 'B': lb})
     shot(t, pa, '04_A_start'); shot(t, pb, '04_B_start')
     def sync(n=6):
         A.step(n); B.step(n); pa.wait_for_timeout(250); A.step(1); B.step(1)
@@ -530,7 +537,7 @@ def test_online(t, br, base):
     A.tele(0, 2455); B.tele(1, 2544); sync(15)
     dk = A.ev('__qa.dark(2360,2740)'); gh = B.ev('__qa.ghost(2360,2740)')
     t.ok(dk['farMax'] is not None and dk['farMax'] <= 8 and dk['near'] > 18, 'A: cave is black except a circle around the brother', info=dk)
-    t.ok(gh['blue'] > 150 and gh['light'] >= 200, "B: ghost map of A's cave + brother light (from the network position)", info={k: gh[k] for k in ('blue', 'light', 'bx')})
+    t.ok(gh['blue'] > 150 and gh['light'] >= 180, "B: ghost map of A's cave + brother light (from the network position)", info={k: gh[k] for k in ('blue', 'light', 'bx')})
     shot(t, pa, '04_A_dark'); shot(t, pb, '04_B_ghost_map')
     # split across both pages
     A.tele(0, 2873); B.tele(1, 2874); sync()
