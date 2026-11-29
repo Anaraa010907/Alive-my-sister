@@ -427,3 +427,7 @@
   .twui-dots i,.twui-peer-dot,.twui-rot-arc{animation:none;opacity:.7}
   .twui-rot-phone{animation:none;transform:rotate(90deg)}
 }
+
+/* rewatch the opening film */
+.twui-linkbtn{display:inline-block;margin-top:6px;padding:6px 4px;background:none;border:0;color:rgba(232,228,218,.62);font:inherit;font-size:12.5px;letter-spacing:.04em;text-decoration:underline;text-decoration-color:rgba(232,228,218,.3);text-underline-offset:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.twui-linkbtn:hover,.twui-linkbtn:focus-visible{color:#f1ece0;text-decoration-color:currentColor}
