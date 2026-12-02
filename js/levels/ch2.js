@@ -4,10 +4,7 @@ const G=TW.G;
 // Chapter 2 «Чонын хөндий» — HIDE, LURE and TALK.
 // One player sees, describes and the other acts (Operation: Tango style). Full walkthrough: docs/ch2-design.md.
 // Numbers used: wolf sees 160 front / 50 back, feet band < 40 (a 42-high rock hides the brother), hops <= 22.5;
-// shulam hops <= 24.5 (26+ high blocks are walls for it), hears the brother's echo r260, sister landings r110 only
-// when falling > ~39 high; sister on a block >= 16 above it is never struck.
-const E=(S,id)=>S.enemies.find(e=>e.id===id);
-const s1Trapped=S=>{const e=E(S,'S1');return !!e&&e.x>=1296&&e.x+e.w<=1352&&e.y+e.h>G-2;}; // S1 fell into the pit 1300-1350
+// The шулам moved to chapter 3 (Phase 1 decision); sections B and G stay as platforming until the chapter 2 redesign.
 TW.chapters.ch2={
   id:'ch2',num:2,title:'Чонын хөндий',
   endText:'Ахын дуу дүүг нь аюулаас хамгаалж чадлаа. Хөндийн оройгоос хөгшин чоно тэднийг ширтсээр…',
@@ -26,18 +23,18 @@ TW.chapters.ch2={
       grass:[{x0:450,x1:510},{x0:1930,x1:1985},{x0:3450,x1:3500}],
       dark:[{x0:2360,x1:2740}],                 // E: the cave — the sister's screen shows the ghost map
       decor:[{k:'boot',x:200}]},                 // small felt boot half in the first snow (drawn once the engine knows 'boot')
-    { // 1 — world of the dead (sister): shulams, bones
+    { // 1 — world of the dead (sister): bones, rocks
       ground:[[-300,4200]],
       blocks:[
         {x:-80,y:-300,w:60,h:600,k:'cliff'},
-        {x:1040,y:G-30,w:260,h:30,k:'rock'},    // B: the shulam's flat rock (shelf)
+        {x:1040,y:G-30,w:260,h:30,k:'rock'},    // B: flat rock (shelf)
         {x:1350,y:G-36,w:40,h:36,k:'rock'},     // B: rock wall closing the pit 1300-1350 (the trap)
-        {x:3150,y:G-26,w:30,h:26,k:'rock'},     // G: step stone — also stops the shulam going further left
-        {x:3180,y:G-50,w:190,h:12,k:'log'},     // G: fallen trunk, the shulam crawls UNDER it (bottom at G-38)
+        {x:3150,y:G-26,w:30,h:26,k:'rock'},     // G: step stone
+        {x:3180,y:G-50,w:190,h:12,k:'log'},     // G: fallen trunk (bottom at G-38)
         {x:3610,y:G-30,w:60,h:30,k:'rock'},     // H: stone A
-        {x:3720,y:G-30,w:40,h:30,k:'rock'},     // H: stone B (pit 3670-3720 between them holds S3)
+        {x:3720,y:G-30,w:40,h:30,k:'rock'},     // H: stone B (pit 3670-3720 between them)
         {x:4020,y:-300,w:120,h:600,k:'cliff'}],
-      bones:[{x0:330,x1:390}],                  // A: teaching patch, no shulam in earshot
+      bones:[{x0:330,x1:390}],                  // A: teaching patch
       ice:[],
       decor:[{k:'skull',x:720},{k:'skull',x:1326},{k:'skull',x:2470},{k:'skull',x:3696}]}
   ],
@@ -65,41 +62,33 @@ TW.chapters.ch2={
     {id:'W1',type:'wolf',world:0,x:470,patrol:[380,590]},
     // B: raven teaches the alarm — W1 rushes to the gap edge and howls, harmless
     {id:'RV1',type:'raven',world:0,x:893,y:G-95},
-    // B «Шуламын тавцан»: shulam on the shelf; the brother's call from x>1300 drops it into the pit for good
-    {id:'S1',type:'shulam',world:1,x:1160,y:G-30,range:[1130,1250]},
     // D «Сүүдэр чоно»: hidden threat — kills the brother but only the sister sees it
     {id:'SW1',type:'wolf',world:0,x:1983,patrol:[1790,2110],seenBy:'other'},
-    // G «Модон саравч»: shulam under the fallen trunk; brother's call at x~3200 pulls it to the step stone
-    {id:'S2',type:'shulam',world:1,x:3350,range:[3320,3440]},
     // H «Чонын сүрэг»: den wolf + raven on the rock -> chase -> brother climbs the 42-high rock
     {id:'W2',type:'wolf',world:0,x:3463,patrol:[3400,3580]},
-    {id:'RV2',type:'raven',world:0,x:3714,y:G-95,face:-1},
-    // H: old shulam boxed in the pit between stones A and B — the sister jumps over it
-    {id:'S3',type:'shulam',world:1,x:3680,range:[3685,3705]}
+    {id:'RV2',type:'raven',world:0,x:3714,y:G-95,face:-1}
   ],
   exit:{x:3950,kind:'pass'},
   stages:[
     // 0 A: brother hides in the grass while W1 walks over him
     {done:S=>S.chars[0].x>=690,hint:()=>({world:0,x:480,y:G-14})},
-    // 1 B: brother calls ◎ beyond the shelf (sister tells him where)
-    {done:S=>S.chars[1].x>=1395||s1Trapped(S),hint:()=>({world:0,x:1360,y:G-20})},
-    // 2 B: sister crosses the shelf and jumps the pit onto the wall
+    // 1 B: sister crosses the shelf and jumps the pit onto the wall
     {done:S=>S.chars[1].x>=1395,hint:S=>S.chars[1].x<1040?{world:1,x:1060,y:G-42}:{world:1,x:1370,y:G-48}},
-    // 3 C: symbols — sister solves, brother reads
+    // 2 C: symbols — sister solves, brother reads
     {done:S=>S.obj.PZ1.on||S.obj.G1.on,hint:S=>Math.abs(S.chars[0].x+7-1470)>40?{world:0,x:1470,y:G-30}:{world:1,x:1500,y:G-30}},
-    // 4 D: brother through the shadow-wolf field (sister watches)
+    // 3 D: brother through the shadow-wolf field (sister watches)
     {done:S=>S.chars[0].x>=2255,hint:S=>S.chars[0].x<1700?{world:0,x:1681,y:G-54}:{world:0,x:1957,y:G-14}},
-    // 5 E: maze — sister reads the map, brother picks doors
+    // 4 E: maze — sister reads the map, brother picks doors
     {done:S=>S.obj.PZ2.on||S.obj.G2.on,hint:S=>Math.abs(S.chars[1].x+6-2300)>40?{world:1,x:2300,y:G-30}:{world:0,x:2300,y:G-30}},
-    // 6 E: dark cave — sister stands at ~2550 and guides
+    // 5 E: dark cave — sister stands at ~2550 and guides
     {done:S=>S.chars[0].x>=2725,hint:()=>({world:1,x:2550,y:G-30})},
-    // 7 F: split locks
+    // 6 F: split locks
     {done:S=>S.obj.G3A.on&&S.obj.G3B.on,hint:S=>!S.obj.PZ3A.on?{world:0,x:2880,y:G-30}:{world:1,x:2880,y:G-30}},
-    // 8 G: sister waits on the trunk, brother calls at ~3200, sister drops and runs
-    {done:S=>S.chars[1].x>=3460,hint:S=>{const s=S.chars[1];return s.y+s.h<=G-49?{world:0,x:3200,y:G-20}:{world:1,x:3300,y:G-62};}},
-    // 9 H: brother reaches the pocket behind the raven's rock
+    // 7 G: sister over the step stone and under the trunk
+    {done:S=>S.chars[1].x>=3460,hint:()=>({world:1,x:3300,y:G-62})},
+    // 8 H: brother reaches the pocket behind the raven's rock
     {done:S=>S.chars[0].x>=3742,hint:()=>({world:0,x:3721,y:G-54})},
-    // 10 H: drum — brother reads, sister plays; G4 opens, then the ovoo glows
+    // 9 H: drum — brother reads, sister plays; G4 opens, then the ovoo glows
     {done:S=>S.obj.PZ4.on||S.obj.G4.on,hint:S=>Math.abs(S.chars[0].x+7-3790)>30?{world:0,x:3790,y:G-30}:{world:1,x:3790,y:G-30}}
   ]
 };

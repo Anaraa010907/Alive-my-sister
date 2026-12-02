@@ -76,10 +76,94 @@ var LM = {
 };
 var LM_IDS = ['skull', 'horse', 'tree', 'well', 'yurt', 'stones'];
 
+// ---------- wordless icon kit (Phase 1: no text on screen while playing) ----------
+// Stroke icons in a 24-high box (some are wider), ink = currentColor. Classes ia-* are animated parts
+// (css/puzzles.css): shape + motion carry the meaning, never colour alone. Every icon is aria-hidden;
+// the element that owns it carries the Mongolian aria-label (or a visually hidden live text).
+// One vocabulary everywhere: see (eye) · speak (arcs out) · hear (arcs in) · tap · hold · order (left→right).
+var HAND = '<path d="M9.4 11.6V4.9a1.6 1.6 0 0 1 3.2 0v5.6"/><path d="M12.6 9.6a1.55 1.55 0 0 1 3.1 0v1.5"/>' +
+           '<path d="M15.7 10.4a1.55 1.55 0 0 1 3.1 0v3.4c0 4.2-2.4 6.9-6 6.9H12c-2.1 0-3.5-.9-4.7-2.6l-2.5-3.7a1.6 1.6 0 0 1 2.6-1.9l2 2.5"/>';
+var ARCS = '<circle class="f" cx="6.6" cy="12" r="1.7"/><path class="ia-w1" d="M10 9.1A4.5 4.5 0 0 1 10 14.9"/>' +
+           '<path class="ia-w2" d="M13.5 6.2A9 9 0 0 1 13.5 17.8"/><path class="ia-w3" d="M16.9 3.3A13.5 13.5 0 0 1 16.9 20.7"/>';
+var ICONS = {
+  see:     [24, '<path d="M2.4 12C5 7.4 8.3 5.4 12 5.4S19 7.4 21.6 12C19 16.6 15.7 18.6 12 18.6S5 16.6 2.4 12Z"/><circle class="f ia-pupil" cx="12" cy="12" r="2.9"/>'],
+  speak:   [24, '<g class="ia-out">' + ARCS + '</g>'],
+  // hear = an ear with sound arriving (arcs light up from the outside in); speak = sound leaving a source
+  hear:    [24, '<g class="ia-in"><path class="ia-w1" d="M9.4 9.6a3.4 3.4 0 0 0 0 4.8"/><path class="ia-w2" d="M6.4 7.4a6.6 6.6 0 0 0 0 9.2"/><path class="ia-w3" d="M3.4 5.2a9.8 9.8 0 0 0 0 13.6"/></g>' +
+                '<path d="M13 9.4a4.6 4.6 0 0 1 9.2 0c0 2.4-1.5 3.4-2.4 4.4-.8.9-.6 2.4-1.6 3.3a2.4 2.4 0 0 1-3.9-1.3"/><path d="M15.5 9.6a2.1 2.1 0 0 1 4.2 0c0 1-.8 1.5-1.4 2.2"/>'],
+  tap:     [24, '<circle class="ia-rip" cx="11" cy="4.8" r="3.4"/><g class="ia-press">' + HAND + '</g>'],
+  hold:    [24, '<circle class="ia-ring" cx="11" cy="4.8" r="3.9" pathLength="1"/><g class="ia-hold">' + HAND + '</g>'],
+  check:   [24, '<path class="ia-draw" pathLength="1" d="M4.6 12.8l4.6 4.6L19.4 7.2"/>'],
+  cross:   [24, '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'],
+  erase:   [24, '<path d="M9.2 5.6H20a1 1 0 0 1 1 1v10.8a1 1 0 0 1-1 1H9.2L3 12z"/><path d="M12.6 9.4l5 5M17.6 9.4l-5 5"/>'],
+  undo:    [24, '<path d="M8.8 4.2L4 9l4.8 4.8"/><path d="M4.4 9h10a5.4 5.4 0 0 1 0 10.8h-3"/>'],
+  replay:  [24, '<path d="M19.6 12a7.6 7.6 0 1 1-2.2-5.4"/><path d="M19.8 3.6v4.3h-4.3"/><path class="f" d="M10.1 9.1v5.8l4.6-2.9z"/>'],
+  ok:      [24, '<circle class="ia-pulse" cx="12" cy="12" r="9.2"/><path class="ia-draw" pathLength="1" d="M7.4 12.4l3.2 3.2 6.2-6.6"/>'],
+  noise:   [24, '<path class="ia-shake" d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/><g class="ia-boom"><path d="M5.6 8.6a5 5 0 0 0 0 6.8M3 6.2a8.6 8.6 0 0 0 0 11.6"/><path d="M18.4 8.6a5 5 0 0 1 0 6.8M21 6.2a8.6 8.6 0 0 1 0 11.6"/></g>'],
+  order:   [30, '<path d="M2.5 12h23"/><path d="M22.2 8.4L26 12l-3.8 3.6"/><circle class="f ia-s1" cx="4.5" cy="12" r="1.9"/><circle class="f ia-s2" cx="10" cy="12" r="1.9"/><circle class="f ia-s3" cx="15.5" cy="12" r="1.9"/><circle class="f ia-s4" cx="21" cy="12" r="1.9"/>'],
+  down:    [24, '<path d="M5 5h8M5 9.5h8M5 14h8" opacity=".55"/><path d="M18 4v15"/><path d="M14.6 15.8L18 19.4l3.4-3.6"/>'],
+  space:   [24, '<path d="M3.5 9.5v5h17v-5"/>'],
+  link:    [30, '<circle class="f" cx="5" cy="17" r="2.2"/><circle class="f" cx="25" cy="7" r="2.2"/><path class="ia-draw" pathLength="1" d="M6.9 16.1L23.1 7.9"/><circle class="ia-rip ia-rip2" cx="25" cy="7" r="4.2"/>'],
+  line:    [24, '<circle class="f" cx="5" cy="17" r="2"/><circle class="f" cx="19" cy="7" r="2"/><path d="M6.6 15.9L17.4 8.1"/>'],
+  grid:    [24, '<g class="f"><circle cx="4" cy="6" r="1.4"/><circle cx="9.3" cy="6" r="1.4"/><circle cx="14.7" cy="6" r="1.4"/><circle cx="20" cy="6" r="1.4"/><circle cx="4" cy="12" r="1.4"/><circle cx="9.3" cy="12" r="1.4"/><circle cx="14.7" cy="12" r="1.4"/><circle cx="20" cy="12" r="1.4"/><circle cx="4" cy="18" r="1.4"/><circle cx="9.3" cy="18" r="1.4"/><circle cx="14.7" cy="18" r="1.4"/><circle cx="20" cy="18" r="1.4"/></g><path d="M9.3 6L14.7 12L20 18"/>'],
+  blocked: [24, '<path d="M2.5 12h9"/><path d="M14.2 8.2l7 7.6M21.2 8.2l-7 7.6"/>'],
+  shuffle: [24, '<path d="M2.5 21v-4.3a2.4 2.4 0 0 1 4.8 0V21M9.6 21v-4.3a2.4 2.4 0 0 1 4.8 0V21M16.7 21v-4.3a2.4 2.4 0 0 1 4.8 0V21"/><path class="ia-swap" d="M5 7.5h14M7.6 4.8L5 7.5l2.6 2.7M16.4 4.8L19 7.5l-2.6 2.7"/>'],
+  door:    [24, '<path d="M5.5 21V11a6.5 6.5 0 0 1 13 0v10"/><path d="M3 21h18"/><path class="ia-step" d="M12 18.5v-6M9.5 15l2.5 2.6 2.5-2.6" transform="rotate(180 12 15.2)"/>'],
+  rotate:  [24, '<path d="M18.8 8.6A7.6 7.6 0 1 0 19.6 13"/><path d="M19.4 3.9v4.7h-4.7"/><path class="f" d="M9 13.4c0-2 1.4-3.2 3-3.2s3 1.2 3 3.2c-.1 1-1.3 1.4-3 1.4s-2.9-.4-3-1.4z"/>'],
+  updown:  [24, '<path d="M7 9.5L12 4.5l5 5M7 14.5l5 5 5-5"/>'],
+  digits:  [24, '<rect x="2.5" y="5.5" width="8.5" height="13" rx="1.8"/><rect x="13" y="5.5" width="8.5" height="13" rx="1.8"/>'],
+  digit1:  [24, '<rect class="f" x="2.5" y="5.5" width="8.5" height="13" rx="1.8"/><rect x="13" y="5.5" width="8.5" height="13" rx="1.8" opacity=".5"/>'],
+  digit2:  [24, '<rect x="2.5" y="5.5" width="8.5" height="13" rx="1.8" opacity=".5"/><rect class="f" x="13" y="5.5" width="8.5" height="13" rx="1.8"/>'],
+  stones:  [24, '<ellipse cx="5" cy="15" rx="3.3" ry="2.9"/><ellipse cx="12" cy="15" rx="3.3" ry="2.9"/><ellipse cx="19" cy="15" rx="3.3" ry="2.9"/>'],
+  action:  [24, '<circle cx="12" cy="12" r="8.6"/><circle class="ia-pupil" cx="12" cy="12" r="3.6"/>'],
+  stele:   [24, '<path d="M5.5 21V9.5C5.5 6.2 8.3 3.8 12 3.4c3.7.4 6.5 2.8 6.5 6.1V21z"/><path d="M12 3.4l1 3.8-1.4 3.6 1.4 3.6-1 3.8V21"/>'],
+  arrow:   [16, '<path d="M2.5 12h10M9.2 8.6l3.4 3.4-3.4 3.4"/>'],
+  exit:    [24, '<circle class="ia-pulse" cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="3.4"/><path d="M12 2.8v3.4M12 17.8v3.4M2.8 12h3.4M17.8 12h3.4M5.5 5.5l2.4 2.4M16.1 16.1l2.4 2.4M18.5 5.5l-2.4 2.4M7.9 16.1l-2.4 2.4"/>'],
+  between: [30, '<circle cx="4" cy="12" r="2.3"/><circle cx="26" cy="12" r="2.3"/><path d="M6.8 12h4.4M18.8 12h4.4"/><circle class="f" cx="15" cy="12" r="2.6"/><circle class="ia-pulse" cx="15" cy="12" r="5.4"/>'],
+  // puzzle kinds (the overlay title)
+  'k-symbols': [24, '<rect x="5" y="2.8" width="14" height="18.4" rx="3"/><g class="f"><circle cx="9" cy="8" r="1.1"/><circle cx="12" cy="8" r="1.1"/><circle cx="15" cy="8" r="1.1"/><circle cx="9" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="15" cy="12" r="1.1"/><circle cx="9" cy="16" r="1.1"/><circle cx="12" cy="16" r="1.1"/><circle cx="15" cy="16" r="1.1"/></g>'],
+  'k-drum':    [24, '<circle cx="12" cy="10.4" r="7.4"/><path d="M12 14.6V6.2M12 9l-2.6-2.1M12 9l2.6-2.1M12 11.8l-3-1.7M12 11.8l3-1.7"/><path d="M8.6 21.4l1.9-3.6M15.4 21.4l-1.9-3.6"/>'],
+  'k-stars':   [24, '<path d="M4.5 18L9.5 10.5l5.5 3 4.5-8"/><g class="f"><circle cx="4.5" cy="18" r="1.7"/><circle cx="9.5" cy="10.5" r="1.7"/><circle cx="15" cy="13.5" r="1.7"/></g><path d="M19.5 2.2v6.6M16.2 5.5h6.6"/>'],
+  'k-maze':    [24, '<path d="M2.4 20.5v-5.6a2.8 2.8 0 0 1 5.6 0v5.6M9.2 20.5v-7.4a2.8 2.8 0 0 1 5.6 0v7.4M16 20.5v-5.6a2.8 2.8 0 0 1 5.6 0v5.6"/><path d="M1.4 20.6h21.2"/>'],
+  'k-shagai':  [24, '<path d="M3.6 15.4c0-4.2 3.6-6.6 8.4-6.6s8.4 2.4 8.4 6.6c-.3 2.6-3.6 3.6-8.4 3.6s-8.1-1-8.4-3.6z"/><path d="M7.4 13.2c2.8-1.8 6.4-1.8 9.2 0"/>'],
+  'k-riddle':  [24, '<ellipse cx="5" cy="15.6" rx="3.3" ry="2.9"/><ellipse class="f" cx="12" cy="15.6" rx="3.3" ry="2.9"/><ellipse cx="19" cy="15.6" rx="3.3" ry="2.9"/><path d="M8.6 6.4h6.8M12 3v6.8" opacity=".6"/>'],
+  'k-split':   [24, '<path d="M5.5 21V9.5C5.5 6.2 8.3 3.8 12 3.4c3.7.4 6.5 2.8 6.5 6.1V21z"/><path d="M12 3.4l1 3.8-1.4 3.6 1.4 3.6-1 3.8V21"/>'],
+  'k-puzzle':  [24, '<path d="M12 3l9 9-9 9-9-9z"/><circle class="f" cx="12" cy="12" r="1.8"/>']
+};
+function iconSvg(name, cls){
+  var I = ICONS[name]; if (!I) return '';
+  return '<svg class="twpz-ico twpz-ico--' + name + (cls ? ' ' + cls : '') + '" viewBox="0 0 ' + I[0] + ' 24" width="' + I[0] + '" height="24" aria-hidden="true" focusable="false">' + I[1] + '</svg>';
+}
+// a span holding one icon; with aria it becomes role=img with that Mongolian label
+function icon(name, cls, parent, aria){
+  var s = document.createElement('span'); s.className = 'twpz-i' + (cls ? ' ' + cls : ''); s.innerHTML = iconSvg(name);
+  if (aria){ s.setAttribute('role', 'img'); s.setAttribute('aria-label', aria); } else s.setAttribute('aria-hidden', 'true');
+  if (parent) parent.appendChild(s); return s;
+}
+// a short pictogram sentence: icon names, '>' = small arrow, {dot:1}/{bar:1} = beat chips, a Node = itself
+function pict(parent, aria, parts, cls){
+  var p = document.createElement('div'); p.className = 'twpz-pict' + (cls ? ' ' + cls : '');
+  if (aria){ p.setAttribute('role', 'img'); p.setAttribute('aria-label', aria); }
+  (parts || []).forEach(function(x){
+    if (x == null) return;
+    if (typeof x === 'string'){ if (x === '>') icon('arrow', 'twpz-i--sep', p); else if (x === '|') { var g = document.createElement('span'); g.className = 'twpz-pict-gap'; p.appendChild(g); } else icon(x, null, p); return; }
+    if (x.nodeType){ p.appendChild(x); return; }
+    if (x.dot || x.bar){ var c = document.createElement('span'); c.className = 'twpz-beat' + (x.bar ? ' twpz-beat--long' : ''); c.setAttribute('aria-hidden', 'true'); p.appendChild(c); }
+  });
+  if (parent) parent.appendChild(p); return p;
+}
+
 // ---------- DOM helpers ----------
 function mk(tag, cls, parent, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
 function sv(tag, attrs, parent){ var e = document.createElementNS(SVGNS, tag); if (attrs) for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
-function btn(parent, text, cls){ var b = mk('button', 'twpz-btn' + (cls ? ' ' + cls : ''), parent, text); b.type = 'button'; return b; }
+// ico given: an icon-only button whose Mongolian text becomes its aria-label (wordless overlays)
+function btn(parent, text, cls, ico){
+  var b = mk('button', 'twpz-btn' + (cls ? ' ' + cls : '') + (ico ? ' twpz-btn--ico' : ''), parent); b.type = 'button';
+  if (ico){ b.setAttribute('aria-label', text); b.innerHTML = iconSvg(ico); } else b.textContent = text;
+  return b;
+}
+// status line: an icon you can see + a live Mongolian text only screen readers get
+function msgEl(parent){ var m = mk('div', 'twpz-msg', parent); m.setAttribute('role', 'status'); m.setAttribute('aria-live', 'polite'); return m; }
 function symSvg(id, cls){
   var s = SYM[id] || SYM.sun, svg = sv('svg', {viewBox: '0 0 100 100', 'class': 'twpz-sym' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', focusable: 'false'});
   sv('path', {d: s.d}, svg); return svg;
@@ -100,10 +184,17 @@ function layout(el, kind, clue){
   var stage = mk('div', 'twpz-stage', root), side = mk('div', 'twpz-side', root);
   return {root: root, stage: stage, side: side};
 }
-function sideText(side, clue, title, note){
-  mk('div', 'twpz-kick', side, clue ? 'Чи харж хэлнэ' : 'Чи хийнэ');
-  mk('div', 'twpz-h', side, title);
-  if (note) mk('p', 'twpz-note', side, note);
+// Wordless side head. The overlay header (js/ui.js) shows WHO: see → speak (clue) or hear → tap (solve);
+// this pictogram shows only HOW (order, tap / hold, link…). title + note survive only as the pictogram's Mongolian aria-label.
+// parts omitted = the old text layout (kept for other callers of TW.pzkit.sideText).
+function sideText(side, clue, title, note, parts){
+  if (!parts){
+    mk('div', 'twpz-kick', side, clue ? 'Чи харж хэлнэ' : 'Чи хийнэ');
+    mk('div', 'twpz-h', side, title);
+    if (note) mk('p', 'twpz-note', side, note);
+    return null;
+  }
+  return pict(side, (clue ? 'Чи харж хэлнэ. ' : 'Чи хийнэ. ') + title + (note ? '. ' + note : ''), parts, 'twpz-how');
 }
 
 // Session: owns timers / rAF loops / listeners; guarantees one success|fail.
@@ -127,12 +218,21 @@ Session.prototype.keys = function(down, up){
   if (up) this.listen(document, 'keyup', wrap(up));
 };
 Session.prototype.nudge = function(node){ if (!node) return; node.classList.remove('is-nudge'); void node.offsetWidth; node.classList.add('is-nudge'); this.after(380, function(){ node.classList.remove('is-nudge'); }); };
-Session.prototype.say = function(text, kind){ if (!this.msg) return; this.msg.textContent = text || ''; this.msg.className = 'twpz-msg' + (kind ? ' is-' + kind : ''); };
+// say(text, kind, ico): the icon is what players see; text is read by screen readers only
+Session.prototype.say = function(text, kind, ico){
+  var m = this.msg; if (!m) return;
+  if (!this.msgIco){ while (m.firstChild) m.removeChild(m.firstChild); this.msgIco = mk('span', 'twpz-msg-i', m); this.msgIco.setAttribute('aria-hidden', 'true'); this.msgTxt = mk('span', 'twpz-sr', m); }
+  this.msgTxt.textContent = text || '';
+  this.msgIco.innerHTML = (text && ico) ? iconSvg(ico) : '';
+  m.className = 'twpz-msg' + (kind ? ' is-' + kind : '') + ((text && ico) ? ' has-ico' : '');
+};
+// point at a control (pulse) instead of telling the player in words
+Session.prototype.point = function(node){ if (!node) return; node.classList.remove('is-point'); void node.offsetWidth; node.classList.add('is-point'); this.after(1300, function(){ node.classList.remove('is-point'); }); };
 Session.prototype.finish = function(ok){
   if (this.done || this.dead) return false;
   this.done = true; var api = this.api, self = this;
   if (this.root) this.root.classList.add(ok ? 'is-solved' : 'is-failed');
-  this.say(ok ? 'Зөв. Нээгдлээ.' : 'Буруу. Чимээ гарлаа…', ok ? 'ok' : 'bad');
+  this.say(ok ? 'Зөв. Нээгдлээ.' : 'Буруу. Чимээ гарлаа…', ok ? 'ok' : 'bad', ok ? 'ok' : 'noise');
   try { if (ok){ if (typeof api.success === 'function') api.success(); } else if (typeof api.fail === 'function') api.fail(); } catch (e){ report(e); }
   if (ok) this.after(1200, function(){ self.close(); });
   return true;
@@ -231,9 +331,8 @@ TW.puzzles.symbols = {
       sv('path', {d: d, 'class': 'twpz-carve', 'data-sym': seq[i]}, g);
       for (var n = 0; n <= i; n++) sv('path', {d: 'M' + (cx - i * 6 + n * 12) + ' 192v16', 'class': 'twpz-tally'}, svg);
     }
-    sideText(L.side, true, 'Тамгыг дүрсэл', 'Зүүнээс баруун тийш 4 тамга. Хэлбэрийг нь найздаа дарааллаар нь хэл.');
+    sideText(L.side, true, 'Тамгыг дүрсэл', 'Зүүнээс баруун тийш 4 тамга. Хэлбэрийг нь найздаа дарааллаар нь хэл. Жишээ нь: «дугуй, эргэн тойрон туяатай»', ['order']);
     mk('div', 'twpz-grow', L.side);
-    mk('p', 'twpz-tip', L.side, 'Хэлбэрийг нь хэл: «дугуй, эргэн тойрон туяатай»…');
     return ender(s);
   },
   solve: function(el, data, api){
@@ -247,12 +346,12 @@ TW.puzzles.symbols = {
       s.listen(b, 'click', function(){ press(i); });
       btns.push(b);
     });
-    sideText(L.side, false, 'Дарааллаар нь дар', 'Найз чинь чулуун дээрх 4 тамгыг хэлнэ. Тэр дарааллаар нь дар.');
+    sideText(L.side, false, 'Дарааллаар нь дар', 'Найз чинь чулуун дээрх 4 тамгыг хэлнэ. Тэр дарааллаар нь дар.', ['tap', 'order']);
     mk('div', 'twpz-grow', L.side);
     var slots = mk('div', 'twpz-slots', L.side), slotEls = [];
     for (var i = 0; i < need; i++) slotEls.push(mk('div', 'twpz-slot', slots));
-    s.msg = mk('div', 'twpz-msg', L.side);
-    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах'), bGo = btn(row, 'Батлах', 'twpz-btn--go');
+    s.msg = msgEl(L.side);
+    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах', null, 'erase'), bGo = btn(row, 'Батлах', 'twpz-btn--go', 'check');
     function render(){
       btns.forEach(function(b, i){ var k = picked.indexOf(i); b.classList.toggle('is-on', k >= 0); b.querySelector('.twpz-badge').textContent = k >= 0 ? String(k + 1) : ''; });
       slotEls.forEach(function(sl, k){ while (sl.firstChild) sl.removeChild(sl.firstChild); sl.classList.toggle('is-full', k < picked.length); sl.classList.toggle('is-next', k === picked.length && !s.done); if (k < picked.length) sl.appendChild(symSvg(grid[picked[k]])); });
@@ -261,7 +360,7 @@ TW.puzzles.symbols = {
     function press(i){
       if (s.done) return;
       if (picked.indexOf(i) >= 0){ s.nudge(btns[i]); return; }
-      if (picked.length >= need){ s.nudge(slots); s.say('Дөрөв болсон. Батлах эсвэл Арилгах.', ''); return; }
+      if (picked.length >= need){ s.nudge(slots); s.point(bGo); s.say('Дөрөв болсон. Батлах эсвэл Арилгах.', ''); return; }
       picked.push(i); s.say(''); render();
     }
     function confirm(){
@@ -354,16 +453,18 @@ TW.puzzles.drum = {
     var s = new Session(api), L = layout(el, 'drum', true); s.root = L.root;
     data = data || this.gen(mulberry(1)); var beats = data.beats || [];
     var wrap = mk('div', 'twpz-drumwrap', L.stage), drum = mk('div', 'twpz-drum is-ghost', wrap), D = drumSvg(drum);
-    sideText(L.side, true, 'Хэмнэлийг хэл', 'Хэнгэрэг богино, урт гэрэлтэнэ. Дарааллаар нь хэл: «урт, богино…»');
+    sideText(L.side, true, 'Хэмнэлийг хэл', 'Хэнгэрэг богино, урт гэрэлтэнэ. Дарааллаар нь хэл: «урт, богино…»', ['order']);
     mk('div', 'twpz-grow', L.side);
-    var legend = mk('div', 'twpz-legend', L.side);
-    mk('span', 'twpz-beat', legend); mk('span', 'twpz-legend-t', legend, 'богино');
-    mk('span', 'twpz-beat twpz-beat--long', legend); mk('span', 'twpz-legend-t', legend, 'урт');
-    s.msg = mk('div', 'twpz-msg', L.side);
-    var bRe = btn(L.side, 'Дахин үзүүлэх', 'twpz-btn--go twpz-btn--wide'), ids = [];
+    // legend without words: a drum that blinks briefly = •, one that stays lit = —
+    var legend = mk('div', 'twpz-legend', L.side); legend.setAttribute('role', 'img'); legend.setAttribute('aria-label', 'Цэг — богино гэрэл, зураас — урт гэрэл');
+    icon('k-drum', 'twpz-i--flash-s', legend); mk('span', 'twpz-beat', legend).setAttribute('aria-hidden', 'true');
+    mk('span', 'twpz-legend-gap', legend);
+    icon('k-drum', 'twpz-i--flash-l', legend); mk('span', 'twpz-beat twpz-beat--long', legend).setAttribute('aria-hidden', 'true');
+    s.msg = msgEl(L.side);
+    var bRe = btn(L.side, 'Дахин үзүүлэх', 'twpz-btn--go twpz-btn--wide', 'replay'), ids = [];
     function play(){
       ids.forEach(function(id){ s.cancel(id); }); ids = []; drum.classList.remove('is-lit');
-      var tl = drumTimeline(beats); L.root.classList.add('is-playing'); s.say('Ажигла…', '');
+      var tl = drumTimeline(beats); L.root.classList.add('is-playing'); s.say('Ажигла…', '', 'see');
       tl.ev.forEach(function(e){ ids.push(s.after(e[0], function(){ drum.classList.add('is-lit'); })); ids.push(s.after(e[1], function(){ drum.classList.remove('is-lit'); })); });
       ids.push(s.after(tl.end + 300, function(){ L.root.classList.remove('is-playing'); s.say('Дахин харах бол доорх товч.', ''); }));
     }
@@ -376,23 +477,27 @@ TW.puzzles.drum = {
     var s = new Session(api), L = layout(el, 'drum', false); s.root = L.root;
     data = data || this.gen(mulberry(1)); var ans = data.beats || [], taps = [];
     var wrap = mk('div', 'twpz-drumwrap', L.stage), drum = mk('button', 'twpz-drum', wrap); drum.type = 'button'; drum.setAttribute('aria-label', 'Хэнгэрэг');
-    var D = drumSvg(drum); mk('span', 'twpz-kbd twpz-kbd--drum', drum, 'Space');
-    sideText(L.side, false, 'Хэмнэлийг давт', 'Богино — товш. Урт — дараад барь. Найз чинь хэнгэргийн гэрлийг хэлнэ.');
+    var D = drumSvg(drum); icon('space', 'twpz-kbd twpz-kbd--drum', drum);
+    // tap = short (•), hold = long (—): drawn as a two-line legend under the "listen" sign
+    var how = mk('div', 'twpz-legend2');
+    pict(how, null, ['tap', {dot: 1}]); pict(how, null, ['hold', {bar: 1}]);
+    sideText(L.side, false, 'Хэмнэлийг давт', 'Богино — товш. Урт — дараад барь. Найз чинь хэнгэргийн гэрлийг хэлнэ.', [how]);
     mk('div', 'twpz-grow', L.side);
-    var beatsEl = mk('div', 'twpz-beats', L.side);
-    s.msg = mk('div', 'twpz-msg', L.side);
-    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах'), bGo = btn(row, 'Батлах', 'twpz-btn--go');
+    var beatsEl = mk('div', 'twpz-beats', L.side); beatsEl.setAttribute('role', 'img');
+    s.msg = msgEl(L.side);
+    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах', null, 'erase'), bGo = btn(row, 'Батлах', 'twpz-btn--go', 'check');
     var downAt = 0, pid = null, keyDown = false;
     function render(){
       while (beatsEl.firstChild) beatsEl.removeChild(beatsEl.firstChild);
-      if (!taps.length) mk('span', 'twpz-beats-empty', beatsEl, 'Цохилт алга');
+      if (!taps.length) for (var q = 0; q < 3; q++) mk('span', 'twpz-beats-empty', beatsEl);
       taps.forEach(function(v){ mk('span', 'twpz-beat' + (v ? ' twpz-beat--long' : ''), beatsEl); });
+      beatsEl.setAttribute('aria-label', taps.length ? 'Цохилт: ' + taps.map(function(v){ return v ? 'урт' : 'богино'; }).join(', ') : 'Цохилт алга');
       bGo.disabled = s.done || !taps.length; bClr.disabled = s.done || !taps.length;
     }
     function ringAt(k){ D.ring.setAttribute('stroke-dashoffset', f1(D.C * (1 - k))); drum.classList.toggle('is-long', k >= 1); }
     function start(){
       if (s.done || downAt) return;
-      if (taps.length >= DR.max){ s.nudge(beatsEl); s.say('Хэт олон. Арилгаад дахин.', ''); return; }
+      if (taps.length >= DR.max){ s.nudge(beatsEl); s.point(bClr); s.say('Хэт олон. Арилгаад дахин.', ''); return; }
       downAt = now(); drum.classList.add('is-down'); ringAt(0);
       s.loop(function(){ if (!downAt) return false; ringAt(clamp((now() - downAt) / DR.hold, 0, 1)); });
     }
@@ -536,9 +641,8 @@ TW.puzzles.stars = {
       if (on){ sv('circle', {r: 16, 'class': 'twpz-cstar-halo'}, g); sv('path', {d: 'M-13 0L13 0M0 -13L0 13', 'class': 'twpz-cstar-x'}, g); }
       sv('circle', {r: on ? 6 : 3, 'class': 'twpz-cstar-dot'}, g);
     }
-    sideText(L.side, true, 'Зургийг хэл', '4 багана, 3 эгнээ од. Аль од аль одтой холбогдсоныг хэл.');
+    sideText(L.side, true, 'Зургийг хэл', '4 багана, 3 эгнээ од. Аль од аль одтой холбогдсоныг хэл. Жишээ нь: «Дээд эгнээний 2-р одоос дунд эгнээний 3-р од руу»', ['grid']);
     mk('div', 'twpz-grow', L.side);
-    mk('p', 'twpz-tip', L.side, '«Дээд эгнээний 2-р одоос дунд эгнээний 3-р од руу»');
     return ender(s);
   },
   solve: function(el, data, api){
@@ -562,18 +666,19 @@ TW.puzzles.stars = {
       s.listen(g, 'click', function(){ kb = false; tap(j); });
       stars.push(g);
     })(j);
-    sideText(L.side, false, 'Оддыг холбо', 'Хоёр одыг дараалан дарж зураас тат. Дахин татвал арилна.');
+    sideText(L.side, false, 'Оддыг холбо', 'Хоёр одыг дараалан дарж зураас тат. Дахин татвал арилна.', ['tap', 'link']);
     mk('div', 'twpz-grow', L.side);
-    var cnt = mk('div', 'twpz-count', L.side);
-    s.msg = mk('div', 'twpz-msg', L.side);
-    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах'), bGo = btn(row, 'Батлах', 'twpz-btn--go');
+    var cnt = mk('div', 'twpz-count', L.side); cnt.setAttribute('role', 'img');
+    icon('line', null, cnt); var cntN = mk('span', 'twpz-count-n', cnt); cntN.setAttribute('aria-hidden', 'true');
+    s.msg = msgEl(L.side);
+    var row = mk('div', 'twpz-row', L.side), bClr = btn(row, 'Арилгах', null, 'erase'), bGo = btn(row, 'Батлах', 'twpz-btn--go', 'check');
     function has(key){ return edges.indexOf(key) >= 0; }
     function render(){
       while (gl.firstChild) gl.removeChild(gl.firstChild);
       edges.forEach(function(key){ var ab = key.split('-'), a = pos(+ab[0]), b = pos(+ab[1]); sv('line', {x1: f1(a[0]), y1: f1(a[1]), x2: f1(b[0]), y2: f1(b[1])}, gl); });
       var used = {}; edges.forEach(function(key){ key.split('-').forEach(function(q){ used[q] = 1; }); });
       stars.forEach(function(g, i){ g.classList.toggle('is-sel', i === sel); g.classList.toggle('is-used', !!used[i]); g.classList.toggle('is-cur', kb && i === cur); });
-      cnt.textContent = 'Зураас: ' + edges.length;
+      cntN.textContent = String(edges.length); cnt.setAttribute('aria-label', 'Зураас: ' + edges.length);
       bGo.disabled = s.done || !edges.length; bClr.disabled = s.done || !edges.length;
     }
     function tap(i){
@@ -582,7 +687,7 @@ TW.puzzles.stars = {
       else if (sel === i){ sel = -1; }
       else {
         var a = cellOf(sel), b = cellOf(i);
-        if (gcd(b[0] - a[0], b[1] - a[1]) !== 1){ s.say('Дундуур нь өөр од байна.', ''); s.nudge(stars[i]); sel = i; }
+        if (gcd(b[0] - a[0], b[1] - a[1]) !== 1){ s.say('Дундуур нь өөр од байна.', 'bad', 'between'); s.nudge(stars[i]); sel = i; }
         else { var key = ekey(sel, i); if (has(key)) edges.splice(edges.indexOf(key), 1); else edges.push(key); sel = -1; s.say(''); }
       }
       render();
@@ -705,16 +810,18 @@ TW.puzzles.maze = {
     scratch([[31, 132], [40, 140], [31, 148]]);
     var ex = MZ.exitX; sv('circle', {cx: ex, cy: MZ.fy, r: 7, 'class': 'twpz-scratch-dot is-ring'}, carve);
     for (var r = 0; r < 8; r++){ var ra = r * PI / 4; scratch([[ex + Math.cos(ra) * 11, MZ.fy + Math.sin(ra) * 11], [ex + Math.cos(ra) * 17, MZ.fy + Math.sin(ra) * 17]]); }
-    var lab = sv('text', {x: 26, y: 176, 'class': 'twpz-maplabel'}, svg); lab.textContent = 'орц';
-    lab = sv('text', {x: ex, y: 176, 'class': 'twpz-maplabel'}, svg); lab.textContent = 'гарц';
+    // wordless map: a little scratched walker marks the way in; the rayed ring is the way out
+    var wx = 26, wy = 160;
+    sv('circle', {cx: wx, cy: wy, r: 4.2, 'class': 'twpz-scratch-dot twpz-walker'}, carve);
+    scratch([[wx, wy + 6], [wx, wy + 18]]); scratch([[wx, wy + 18], [wx - 5, wy + 28]]); scratch([[wx, wy + 18], [wx + 5, wy + 28]]); scratch([[wx - 6, wy + 12], [wx + 6, wy + 10]]);
     geo.icons.forEach(function(ic){
       sv('circle', {cx: ic.x, cy: ic.y, r: MZ.ir, 'class': 'twpz-mapdisc'}, svg);
       var g = sv('g', {transform: 'translate(' + (ic.x - 15) + ' ' + (ic.y - 15) + ') scale(.3)', 'class': 'twpz-mapicon', 'data-lm': ic.lm}, svg);
       sv('path', {d: LM[ic.lm].d, 'fill-rule': LM[ic.lm].rule}, g);
     });
-    sideText(L.side, true, 'Замыг хэл', 'Орцоос гарц хүртэлх замыг ол. Салаа бүрт ямар тэмдэг рүү орохыг хэл.');
+    sideText(L.side, true, 'Замыг хэл', 'Орцоос гарц хүртэлх замыг ол. Салаа бүрт ямар тэмдэг рүү орохыг хэл.', ['order']);
     mk('div', 'twpz-grow', L.side);
-    mk('p', 'twpz-tip', L.side, '× — нурсан мухар зам. Найзынх нь хаалганы байрлал өөр.');
+    pict(L.side, '× — нурсан мухар зам. Найзынх нь хаалганы байрлал өөр.', ['blocked', '|', 'shuffle'], 'twpz-pict--tip');
     return ender(s);
   },
   solve: function(el, data, api){
@@ -733,21 +840,25 @@ TW.puzzles.maze = {
       s.listen(b, 'click', function(){ choose(j); });
       doors.push({b: b, p: p});
     })(j);
-    var sum = mk('div', 'twpz-sum', L.stage); sum.hidden = true;
-    mk('div', 'twpz-sum-t', sum, 'Сонгосон зам');
-    var sumRow = mk('div', 'twpz-sum-row', sum);
-    mk('div', 'twpz-sum-q', sum, 'Энэ замаар гарах уу?');
-    sideText(L.side, false, 'Хаалгаа сонго', '4 салаа. Хаалганы тэмдгийг найздаа хэлж, аль руу орохыг асуу.');
+    var sum = mk('div', 'twpz-sum', L.stage); sum.hidden = true; sum.setAttribute('role', 'img'); sum.setAttribute('aria-label', 'Сонгосон зам');
+    var sumRow = mk('div', 'twpz-sum-row', sum); sumRow.setAttribute('aria-hidden', 'true');
+    sideText(L.side, false, 'Хаалгаа сонго', '4 салаа. Хаалганы тэмдгийг найздаа хэлж, аль руу орохыг асуу.', ['tap', 'k-maze']);
     mk('div', 'twpz-grow', L.side);
     var track = mk('div', 'twpz-track', L.side), cells = [];
     for (var i = 0; i < steps; i++){ var c = mk('div', 'twpz-step', track); mk('span', 'twpz-step-n', c, String(i + 1)); cells.push(c); }
-    s.msg = mk('div', 'twpz-msg', L.side);
-    var row = mk('div', 'twpz-row', L.side), bBack = btn(row, 'Буцах'), bGo = btn(row, 'Гарах', 'twpz-btn--go');
+    s.msg = msgEl(L.side);
+    var row = mk('div', 'twpz-row', L.side), bBack = btn(row, 'Буцах', null, 'undo'), bGo = btn(row, 'Гарах', 'twpz-btn--go', 'check');
     function render(){
       var k = pick.length, end = k >= steps;
       doorsEl.hidden = end; sum.hidden = !end;
       if (!end) doors.forEach(function(d, j){ var lm = forks[k].doors[j]; setLm(d.p, lm); d.b.setAttribute('data-lm', lm); d.b.setAttribute('aria-label', 'Хаалга ' + (j + 1)); });
-      else { while (sumRow.firstChild) sumRow.removeChild(sumRow.firstChild); pick.forEach(function(j, q){ if (q) mk('span', 'twpz-sum-arr', sumRow, '→'); sumRow.appendChild(lmSvg(forks[q].doors[j])); }); }
+      else {
+        while (sumRow.firstChild) sumRow.removeChild(sumRow.firstChild);
+        pick.forEach(function(j, q){ if (q) icon('arrow', 'twpz-sum-arr', sumRow); sumRow.appendChild(lmSvg(forks[q].doors[j])); });
+        icon('arrow', 'twpz-sum-arr', sumRow); icon('exit', 'twpz-sum-exit', sumRow);
+        sum.setAttribute('aria-label', 'Сонгосон зам: ' + pick.map(function(j, q){ var lm = forks[q].doors[j]; return LM[lm] ? LM[lm].name : lm; }).join(', ') + '. Энэ замаар гарах уу?');
+        if (!s.done) s.point(bGo);
+      }
       cells.forEach(function(c, q){
         var old = c.querySelector('svg'); if (old) c.removeChild(old);
         c.classList.toggle('is-done', q < k); c.classList.toggle('is-cur', q === k && !s.done);
@@ -785,5 +896,6 @@ TW.puzzles.maze = {
 
 // shared kit for designer B (optional to use)
 TW.pzkit = {mk: mk, sv: sv, btn: btn, layout: layout, sideText: sideText, Session: Session, ender: ender, ink: ink, halo: halo,
+            icon: icon, iconSvg: iconSvg, pict: pict, msgEl: msgEl, icons: ICONS,
             symbols: SYM, symbolIds: SYM_IDS, landmarks: LM, landmarkIds: LM_IDS, symSvg: symSvg, lmSvg: lmSvg, shuffle: shuffle, ri: ri};
 })();

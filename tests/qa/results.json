@@ -3,7 +3,7 @@
   "num": 1,
   "name": "Boot + title + portrait rotate overlay",
   "status": "PASS",
-  "secs": 6.4,
+  "secs": 7.1,
   "error": null,
   "checks": [
    {
@@ -83,14 +83,14 @@
   "num": 2,
   "name": "Solo ch1 playthrough, one world per screen, ⇅",
   "status": "PASS",
-  "secs": 6.8,
+  "secs": 7.5,
   "error": null,
   "checks": [
    {
     "ok": true,
     "msg": "first solo start plays the opening film over the title",
     "shim": false,
-    "info": "{\"on\": true, \"vis\": true, \"t\": 1.410111, \"mode\": \"title\"}"
+    "info": "{\"on\": true, \"vis\": true, \"t\": 1.368988, \"mode\": \"title\"}"
    },
    {
     "ok": true,
@@ -108,7 +108,13 @@
     "ok": true,
     "msg": "solo: one panel per frame, the active (brother) world only",
     "shim": false,
-    "info": "[\"АХ - АМЬД ЕРТӨНЦ\"]"
+    "info": "[\"hud:0\"]"
+   },
+   {
+    "ok": true,
+    "msg": "wordless HUD: no world-label text drawn during play (icon only)",
+    "shim": false,
+    "info": "[]"
    },
    {
     "ok": true,
@@ -120,7 +126,7 @@
     "ok": true,
     "msg": "tapping ⇅ switches the whole view to the sister world",
     "shim": false,
-    "info": "{\"active\": 1, \"lbl\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
+    "info": "{\"active\": 1, \"lbl\": [\"hud:1\"]}"
    },
    {
     "ok": true,
@@ -136,15 +142,15 @@
    },
    {
     "ok": true,
-    "msg": "river: walking into deep water kills, respawn at checkpoint",
+    "msg": "river (ch1 is no-death): deep water -> red-ring pull-back to the checkpoint within 3 s, no death",
     "shim": false,
-    "info": "{\"mode\": \"play\", \"stage\": 0, \"deaths\": 1, \"B1\": false, \"G1\": false, \"R1\": false, \"crate\": 1300, \"b\": 620, \"s\": 100}"
+    "info": "{\"mid\": {\"mode\": \"play\", \"stage\": 0, \"deaths\": 0, \"pulls\": 1, \"pulling\": true, \"B1\": false, \"G1\": false, \"R1\": false, \"crate\": 1300, \"b\": 739, \"s\": 100}, \"after\": {\"mode\": \"play\", \"stage\": 0, \"deaths\": 0, \"pulls\": 1, \"pulling\": false, \"B1\": false, \"G1\": false, \"R1\": false, \"crate\": 1300, \"b\": 620, \"s\": 100}}"
    },
    {
     "ok": true,
     "msg": "levers B1 / G1 / R1 operated by the sister",
     "shim": false,
-    "info": "{\"L1\": {\"mode\": \"play\", \"stage\": 1, \"deaths\": 1, \"B1\": true, \"G1\": false, \"R1\": false, \"crate\": 1300, \"b\": 780, \"s\": 1066}, \"L2\": {\"mode\": \"play\", \"stage\": 3, \"deaths\": 1, \"B1\": true, \"G1\": true, \"R1\": false, \"crate\": 1500, \"b\": 1786, \"s\": 1734}, \"L3\": {\"mode\": \"play\", \"stage\": 5, \"deaths\": 1, \"B1\": true, \"G1\": true, \"R1\": true, \"crate\": 1500, \"b\": 2048, \"s\": 2412}}"
+    "info": "{\"L1\": {\"mode\": \"play\", \"stage\": 1, \"deaths\": 0, \"pulls\": 1, \"pulling\": false, \"B1\": true, \"G1\": false, \"R1\": false, \"crate\": 1300, \"b\": 780, \"s\": 1066}, \"L2\": {\"mode\": \"play\", \"stage\": 3, \"deaths\": 0, \"pulls\": 1, \"pulling\": false, \"B1\": true, \"G1\": true, \"R1\": false, \"crate\": 1500, \"b\": 1786, \"s\": 1734}, \"L3\": {\"mode\": \"play\", \"stage\": 5, \"deaths\": 0, \"pulls\": 1, \"pulling\": false, \"B1\": true, \"G1…"
    },
    {
     "ok": true,
@@ -156,13 +162,19 @@
     "ok": true,
     "msg": "ch1 ends: mode done + chapterEnd event",
     "shim": false,
-    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 5, \"deaths\": 1, \"B1\": true, \"G1\": true, \"R1\": true, \"crate\": 1500, \"b\": 2892, \"s\": 2894}, \"end\": {\"id\": \"ch1\", \"next\": \"ch2\", \"deaths\": 1}}"
+    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 5, \"deaths\": 0, \"pulls\": 1, \"pulling\": false, \"B1\": true, \"G1\": true, \"R1\": true, \"crate\": 1500, \"b\": 2892, \"s\": 2894}, \"end\": {\"id\": \"ch1\", \"next\": \"ch2\", \"deaths\": 0}}"
    },
    {
     "ok": true,
     "msg": "UI shows the chapter-end paper",
     "shim": false,
     "info": null
+   },
+   {
+    "ok": true,
+    "msg": "ch1 is a no-death chapter: the end paper shows no «… удаа үхсэн» line",
+    "shim": false,
+    "info": "1-р бүлэг Хил Ах дүү хоёр бие биенээ анх удаа мэдэрлээ. Гэвч хоёр ертөнцийн хил хаалттай хэвээр… Хугацаа 1:01 Дараагийн бүлэг Дахин тоглох Бүлгүүд"
    },
    {
     "ok": true,
@@ -182,8 +194,8 @@
  {
   "num": 3,
   "name": "Solo ch2 playthrough with real puzzle overlays, dark zone, ghost map, shadow wolf",
-  "status": "PASS*",
-  "secs": 32.1,
+  "status": "PASS",
+  "secs": 40.8,
   "error": null,
   "checks": [
    {
@@ -196,7 +208,7 @@
     "ok": true,
     "msg": "STRICT engine: PZ1 overlay shows the real symbols solver (9 keys)",
     "shim": false,
-    "info": "{\"open\": true, \"keys\": 9, \"text\": \"ЧИ ХИЙНЭ\\nДарааллаар нь дар\\n\\nНайз чинь чулуун дээрх 4 тамгыг хэлнэ. Тэр дарааллаа\", \"fallback\": false, \"solveFn\": \"function\", \"genFn\": \"function\", \"drawFn\": \"function\"}"
+    "info": "{\"open\": true, \"keys\": 9, \"text\": \"\", \"fallback\": false, \"solveFn\": \"function\", \"genFn\": \"function\", \"drawFn\": \"function\"}"
    },
    {
     "ok": true,
@@ -206,111 +218,147 @@
    },
    {
     "ok": true,
-    "msg": "A+B: brother hides from W1, calls; S1 trapped; sister crosses to PZ1",
+    "msg": "ch2 data (Phase 1): no шулам and no world-1 enemy left; enemies.js still registers the шулам for chapter 3",
     "shim": false,
-    "info": null
+    "info": "{\"ids\": [\"W1\", \"RV1\", \"SW1\", \"W2\", \"RV2\"], \"shulams\": [], \"w1\": [], \"w0\": 5, \"shulamType\": true, \"stages\": 10}"
+   },
+   {
+    "ok": true,
+    "msg": "A+B: brother hides from W1 and passes the raven to CL1 (W1 stays behind the gap); sister crosses shelf, pit and wall to PZ1 (stage B done), 0 deaths",
+    "shim": false,
+    "info": "{\"st\": {\"mode\": \"play\", \"stage\": 2, \"deaths\": 0, \"active\": 1, \"b\": [1462, 190, false], \"s\": [1494, 190], \"W1\": {\"x\": 529, \"st\": \"patrol\", \"face\": -1}, \"SW1\": {\"x\": 1984, \"st\": \"patrol\", \"face\": 1}, \"W2\": {\"x\": 3569, \"st\": \"patrol\", \"face\": 1}, \"fails\": 0, \"pulls\": 0}, \"W1 right edge\": {\"x\": 577, \"st\": \"patrol\"}}"
    },
    {
     "ok": true,
     "msg": "C: ◎ at CL1 opens the symbols clue overlay",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ1\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"symbols\"}"
    },
    {
     "ok": true,
     "msg": "C: clue stone shows the 4 generated symbols in order",
-    "shim": true,
-    "info": "{\"dom\": [\"horn\", \"mountain\", \"sun\", \"moon\"], \"answer\": \"Эвэр хээ → Уул → Нар → Сар\"}"
+    "shim": false,
+    "info": "{\"dom\": [\"wave\", \"mountain\", \"cloud\", \"ulzii\"], \"answer\": \"Долгион → Уул → Үүлэн хээ → Өлзий хээ\"}"
    },
    {
     "ok": true,
     "msg": "C: ✕ closes the clue overlay",
-    "shim": true,
+    "shim": false,
     "info": null
    },
    {
     "ok": true,
     "msg": "C: ◎ at PZ1 opens the solver (9 symbols)",
-    "shim": true,
+    "shim": false,
     "info": "{\"pz\": {\"id\": \"PZ1\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"symbols\"}, \"keys\": 9}"
    },
    {
     "ok": true,
-    "msg": "C fail: wrong order -> 'fail' noise r320 in the solver's world",
-    "shim": true,
+    "msg": "C fail: wrong order -> 'fail' noise r320 in the solver's world (1)",
+    "shim": false,
     "info": "[{\"w\": 1, \"x\": 1500, \"r\": 320}]"
    },
    {
     "ok": true,
     "msg": "C fail: overlay closes by itself",
-    "shim": true,
+    "shim": false,
     "info": null
    },
    {
     "ok": true,
-    "msg": "C fail (solo, real-time loop): the 'fail' noise reaches nearby S1 (185 away) and wakes it",
-    "shim": true,
-    "info": "{\"heard\": [\"S1\", \"S2\", \"S3\"], \"S1\": [\"search\", \"search\"]}"
+    "msg": "C fail: the noise survives into the enemy pass after the solo overlay closes (old B2), and no enemy hears it: world 1 has no enemy any more",
+    "shim": false,
+    "info": "{\"enemy updates that saw it\": 5, \"heard\": [], \"nearest world-1 enemy\": null, \"nearest world-0 (other world)\": {\"id\": \"SW1\", \"d\": 547, \"st\": \"patrol\"}}"
+   },
+   {
+    "ok": true,
+    "msg": "C fail: counted exactly once for the hint ladder (S.fails and the stage ladder +1)",
+    "shim": false,
+    "info": "{\"before\": {\"fails\": 0, \"hint\": 0, \"stage\": 2}, \"after\": {\"fails\": 1, \"hint\": 1, \"stage\": 2}}"
    },
    {
     "ok": true,
     "msg": "C fail: ◎ is ignored until 3 s after the fail, then the solver reopens",
-    "shim": true,
+    "shim": false,
     "info": "{\"opened\": true, \"dt\": 3.03}"
    },
    {
     "ok": true,
     "msg": "C: correct order solves PZ1 -> brother gate G1 opens, overlay auto-closes",
-    "shim": true,
+    "shim": false,
     "info": "{\"PZ1\": true, \"G1\": true}"
    },
    {
     "ok": true,
     "msg": "D: seenBy:'other' SW1 is NOT drawn in the brother's view",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"art\": []}"
+    "info": "{\"lbl\": [\"hud:0\"], \"txt\": [], \"art\": []}"
    },
    {
     "ok": true,
     "msg": "D: SW1 is drawn (as a shadow) in the sister's view",
     "shim": false,
-    "info": "{\"lbl\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"], \"art\": [\"SW1\"]}"
+    "info": "{\"lbl\": [\"hud:1\"], \"txt\": [], \"art\": [\"SW1\"]}"
    },
    {
     "ok": true,
     "msg": "E: ◎ at CL2 opens the cave-map clue",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ2\", \"mode\": \"clue\", \"who\": 1, \"kind\": \"maze\"}"
    },
    {
     "ok": true,
     "msg": "E: ◎ at PZ2 opens the door solver",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ2\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"maze\"}"
    },
    {
     "ok": true,
+    "msg": "E fail: wrong doors -> 'fail' noise r320 in the solver's world (0)",
+    "shim": false,
+    "info": "[{\"w\": 0, \"x\": 2300, \"r\": 320}]"
+   },
+   {
+    "ok": true,
+    "msg": "E fail: the noise reaches the nearest enemy that still exists (SW1, same world, within r320)",
+    "shim": false,
+    "info": "{\"nearest\": {\"id\": \"SW1\", \"d\": 289, \"st\": \"patrol\"}, \"heard\": [\"SW1\"]}"
+   },
+   {
+    "ok": true,
+    "msg": "E fail: overlay closes, brother safe behind the 2210-2250 gap, fail counted once for the ladder",
+    "shim": false,
+    "info": "{\"st\": {\"mode\": \"play\", \"stage\": 4, \"deaths\": 0, \"active\": 0, \"b\": [2292, 190, false], \"s\": [2294, 190], \"W1\": {\"x\": 532, \"st\": \"patrol\", \"face\": -1}, \"SW1\": {\"x\": 2056, \"st\": \"patrol\", \"face\": 1}, \"W2\": {\"x\": 3461, \"st\": \"patrol\", \"face\": -1}, \"fails\": 2, \"pulls\": 0}, \"before\": {\"fails\": 1, \"hint\": 0, \"stage\": 4}, \"after\": {\"fails\": 2, \"hint\": 1, \"stage\": 4}}"
+   },
+   {
+    "ok": true,
+    "msg": "E fail: the door solver reopens 3 s after the fail",
+    "shim": false,
+    "info": "{\"opened\": true, \"dt\": 3.03}"
+   },
+   {
+    "ok": true,
     "msg": "E: each step shows the landmark from the map on a door (positions differ from the map)",
-    "shim": true,
-    "info": "Морины гавал [1] → Гавал [3] → Гавал [3] → Морины гавал [3]"
+    "shim": false,
+    "info": "Худаг [3] → Овоолсон чулуу [2] → Овоолсон чулуу [2] → Гавал [2]"
    },
    {
     "ok": true,
     "msg": "E: right doors -> G2 opens",
-    "shim": true,
+    "shim": false,
     "info": "{\"PZ2\": true, \"G2\": true}"
    },
    {
     "ok": true,
     "msg": "E: living world is black inside the cave except a circle around the brother",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"cx\": 2461, \"near\": 114, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1332, \"farAt\": [2365, 40], \"outside\": 47.1, \"outsideN\": 396}"
+    "info": "{\"lbl\": [\"hud:0\"], \"cx\": 2461, \"near\": 111.1, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1332, \"farAt\": [2365, 40], \"outside\": 47.3, \"outsideN\": 396}"
    },
    {
     "ok": true,
     "msg": "E: sister's view draws the blue ghost map of the cave",
     "shim": false,
-    "info": "{\"cave\": 320, \"elsewhere\": 0}"
+    "info": "{\"cave\": 401, \"elsewhere\": 0}"
    },
    {
     "ok": true,
@@ -322,73 +370,73 @@
     "ok": true,
     "msg": "E: brother crosses the dark cave (3 gaps + rock) without dying",
     "shim": false,
-    "info": "{\"ok\": true, \"i\": 159, \"x\": 2733.9}"
+    "info": "{\"ok\": true, \"i\": 159, \"x\": 2734}"
    },
    {
     "ok": true,
     "msg": "F: sister stele shows code positions 1-2",
-    "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ3B\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"split\"}, \"tiles\": [[0, 0], [1, 0]]}"
+    "shim": false,
+    "info": "{\"pz\": {\"id\": \"PZ3B\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"split\"}, \"tiles\": [[0, 0], [1, 2]]}"
    },
    {
     "ok": true,
     "msg": "F: brother stele shows positions 3-4",
-    "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ3A\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"split\"}, \"tiles\": [[2, 5], [3, 4]]}"
+    "shim": false,
+    "info": "{\"pz\": {\"id\": \"PZ3A\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"split\"}, \"tiles\": [[2, 1], [3, 4]]}"
    },
    {
     "ok": true,
     "msg": "F: brother enters the sister's symbols -> sister gate G3B opens",
-    "shim": true,
+    "shim": false,
     "info": "{\"PZ3A\": true, \"G3B\": true}"
    },
    {
     "ok": true,
     "msg": "F: sister enters the brother's symbols -> brother gate G3A opens",
-    "shim": true,
+    "shim": false,
     "info": "{\"PZ3B\": true, \"G3A\": true}"
    },
    {
     "ok": true,
-    "msg": "G: call lures S2 under the trunk, sister drops and runs past",
+    "msg": "G: sister crosses the step stone and the fallen trunk to 3520 (stage G done), 0 deaths",
     "shim": false,
-    "info": "{\"mode\": \"play\", \"stage\": 9, \"deaths\": 0, \"active\": 1, \"b\": [3192, 190, false], \"s\": [3518, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1891, \"st\": \"patrol\", \"face\": -1}, \"S2\": {\"x\": 3204, \"st\": \"search\", \"face\": -1}, \"W2\": {\"x\": 3438, \"st\": \"patrol\", \"face\": 1}}"
+    "info": "{\"mode\": \"play\", \"stage\": 8, \"deaths\": 0, \"active\": 1, \"b\": [2872, 190, false], \"s\": [3518, 190], \"W1\": {\"x\": 458, \"st\": \"patrol\", \"face\": -1}, \"SW1\": {\"x\": 1843, \"st\": \"patrol\", \"face\": -1}, \"W2\": {\"x\": 3487, \"st\": \"patrol\", \"face\": 1}, \"fails\": 2, \"pulls\": 0}"
    },
    {
     "ok": true,
     "msg": "H: brother escapes W2 to the pocket behind the raven rock",
     "shim": false,
-    "info": "{\"mode\": \"play\", \"stage\": 10, \"deaths\": 0, \"active\": 0, \"b\": [3782, 190, false], \"s\": [3518, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 2054, \"st\": \"patrol\", \"face\": -1}, \"S2\": {\"x\": 3318, \"st\": \"idle\", \"face\": 1}, \"W2\": {\"x\": 3683, \"st\": \"howl\", \"face\": 1}}"
+    "info": "{\"mode\": \"play\", \"stage\": 9, \"deaths\": 0, \"active\": 0, \"b\": [3782, 190, false], \"s\": [3518, 190], \"W1\": {\"x\": 511, \"st\": \"patrol\", \"face\": -1}, \"SW1\": {\"x\": 1933, \"st\": \"patrol\", \"face\": 1}, \"W2\": {\"x\": 3683, \"st\": \"howl\", \"face\": 1}, \"fails\": 2, \"pulls\": 0}"
    },
    {
     "ok": true,
     "msg": "H: ◎ at CL4 opens the drum clue",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ4\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"drum\"}"
    },
    {
     "ok": true,
     "msg": "H: ◎ at PZ4 opens the drum solver",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ4\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"drum\"}"
    },
    {
     "ok": true,
     "msg": "H: tapped rhythm (Space short/hold) matches the clue",
-    "shim": true,
-    "info": "{\"beats\": [1, 1, 0, 1, 1, 0], \"dom\": [1, 1, 0, 1, 1, 0], \"answer\": \"урт, урт, богино, урт, урт, богино  (— — • — — •)\"}"
+    "shim": false,
+    "info": "{\"beats\": [1, 0, 1, 0, 0, 1], \"dom\": [1, 0, 1, 0, 0, 1], \"answer\": \"урт, богино, урт, богино, богино, урт  (— • — • • —)\"}"
    },
    {
     "ok": true,
     "msg": "H: drum solved -> G4 opens",
-    "shim": true,
+    "shim": false,
     "info": "{\"PZ4\": true, \"G4\": true}"
    },
    {
     "ok": true,
-    "msg": "ch2 ends (mode done, chapterEnd, 0 deaths)",
+    "msg": "ch2 ends (mode done, chapterEnd, 0 deaths, no death events)",
     "shim": false,
-    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 11, \"deaths\": 0, \"active\": 1, \"b\": [3942, 190, false], \"s\": [3944, 190], \"S1\": {\"x\": 1315, \"st\": \"idle\", \"face\": -1}, \"SW1\": {\"x\": 1796, \"st\": \"patrol\", \"face\": 1}, \"S2\": {\"x\": 3318, \"st\": \"idle\", \"face\": 1}, \"W2\": {\"x\": 3419, \"st\": \"patrol\", \"face\": -1}}, \"time\": 109.3}"
+    "info": "{\"final\": {\"mode\": \"done\", \"stage\": 10, \"deaths\": 0, \"active\": 1, \"b\": [3942, 190, false], \"s\": [3944, 190], \"W1\": {\"x\": 518, \"st\": \"patrol\", \"face\": 1}, \"SW1\": {\"x\": 2017, \"st\": \"patrol\", \"face\": -1}, \"W2\": {\"x\": 3400, \"st\": \"patrol\", \"face\": -1}, \"fails\": 2, \"pulls\": 0}, \"time\": 119.4}"
    },
    {
     "ok": true,
@@ -398,7 +446,7 @@
    }
   ],
   "notes": [
-   "shim installed over 7 puzzle modules (writes ignored)"
+   "E fail: SW1 state patrol -> patrol - wolves do not react to noises (docs/enemy-ai.md: only the шулам hears)"
   ],
   "shots": [
    "tests/qa/shots/03_strict_symbols_overlay.png",
@@ -420,15 +468,15 @@
  {
   "num": 4,
   "name": "Online two tabs (real lobby + net.js ?net=local)",
-  "status": "PASS*",
-  "secs": 56.6,
+  "status": "PASS",
+  "secs": 57.1,
   "error": null,
   "checks": [
    {
     "ok": true,
     "msg": "A: Өрөө үүсгэх -> 4-letter code (local transport, host)",
     "shim": false,
-    "info": "DYJU"
+    "info": "AELY"
    },
    {
     "ok": true,
@@ -440,19 +488,19 @@
     "ok": true,
     "msg": "B (guest) sees «Найз чинь бүлгээ сонгож байна…»",
     "shim": false,
-    "info": "БҮЛЭГ\n\nНайз чинь бүлгээ сонгож байна…\n\nОдоогоор: 2-р бүлэг · Чонын хөндий"
+    "info": "БҮЛЭГ\n\nНайз чинь бүлгээ сонгож байна…\n\nОдоогоор: 2-р бүлэг · Чонын хөндий\nХүндрэл: Энгийн"
    },
    {
     "ok": true,
     "msg": "host Эхлэх: both start ch2 online, roles 0/1, same seed",
     "shim": false,
-    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [1], \"sw\": \"none\"}}"
+    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 949670857, \"ew\": [0], \"n\": 5, \"def\": 5, \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 949670857, \"ew\": [], \"n\": 0, \"def\": 0, \"sw\": \"none\"}}"
    },
    {
     "ok": true,
-    "msg": "each page simulates only its world's enemies; ⇅ hidden online",
+    "msg": "each page simulates only its world's enemies (A: the 5 of world 0; B: none - the шулам left ch2); ⇅ hidden online",
     "shim": false,
-    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [0], \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 830599697, \"ew\": [1], \"sw\": \"none\"}}"
+    "info": "{\"A\": {\"role\": 0, \"ch\": \"ch2\", \"seed\": 949670857, \"ew\": [0], \"n\": 5, \"def\": 5, \"sw\": \"none\"}, \"B\": {\"role\": 1, \"ch\": \"ch2\", \"seed\": 949670857, \"ew\": [], \"n\": 0, \"def\": 0, \"sw\": \"none\"}}"
    },
    {
     "ok": true,
@@ -464,42 +512,48 @@
     "ok": true,
     "msg": "both pages show only their own world",
     "shim": false,
-    "info": "{\"A\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"B\": [\"ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ\"]}"
+    "info": "{\"A\": [\"hud:0\"], \"B\": [\"hud:1\"]}"
    },
    {
     "ok": true,
     "msg": "A: ◎ at CL1 shows the clue (brother screen)",
-    "shim": true,
-    "info": "{\"pz\": {\"id\": \"PZ1\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"symbols\"}, \"seq\": [\"ulzii\", \"fire\", \"wave\", \"mountain\"]}"
+    "shim": false,
+    "info": "{\"pz\": {\"id\": \"PZ1\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"symbols\"}, \"seq\": [\"mountain\", \"moon\", \"fire\", \"khas\"]}"
    },
    {
     "ok": true,
     "msg": "B: ◎ at PZ1 opens the solver; A's clue matches B's answer (same seed)",
-    "shim": true,
+    "shim": false,
     "info": "{\"id\": \"PZ1\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"symbols\"}"
    },
    {
     "ok": true,
-    "msg": "B fail (online): 'fail' noise reaches S1, overlay closes",
-    "shim": true,
-    "info": "[\"S1\", \"S2\", \"S3\"]"
+    "msg": "B fail (online): 'fail' noise r320 in B's world, no enemy there to hear it (B simulates none), overlay closes",
+    "shim": false,
+    "info": "{\"noise\": [{\"w\": 1, \"x\": 1500, \"r\": 320}], \"heard\": []}"
+   },
+   {
+    "ok": true,
+    "msg": "B fail counts exactly once on BOTH pages' hint ladders ({t:'fail'} to the host)",
+    "shim": false,
+    "info": "{\"A\": [{\"fails\": 0, \"hint\": 0, \"stage\": 1}, {\"fails\": 1, \"hint\": 1, \"stage\": 1}], \"B\": [{\"fails\": 0, \"hint\": 0, \"stage\": 0}, {\"fails\": 1, \"hint\": 1, \"stage\": 0}]}"
    },
    {
     "ok": true,
     "msg": "B: retry possible after 3 s",
-    "shim": true,
+    "shim": false,
     "info": "{\"opened\": true, \"dt\": 3.03}"
    },
    {
     "ok": true,
     "msg": "B solves PZ1 -> trig -> gate G1 opens on A's screen",
-    "shim": true,
-    "info": "{\"B\": {\"PZ1\": true, \"G1\": true}, \"A\": {\"PZ1\": false, \"G1\": true}}"
+    "shim": false,
+    "info": "{\"B\": {\"PZ1\": true, \"G1\": true}, \"A\": {\"PZ1\": true, \"G1\": true}}"
    },
    {
     "ok": true,
     "msg": "A: G1 rises fully",
-    "shim": true,
+    "shim": false,
     "info": null
    },
    {
@@ -510,26 +564,38 @@
    },
    {
     "ok": true,
+    "msg": "A fails the maze (online): the 'fail' noise reaches the nearest enemy that still exists (SW1 on A's page)",
+    "shim": false,
+    "info": "{\"pz\": {\"id\": \"PZ2\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"maze\"}, \"noise\": [{\"w\": 0, \"x\": 2300, \"r\": 320}], \"nearest\": {\"id\": \"SW1\", \"d\": 203, \"st\": \"patrol\"}, \"heard\": [\"SW1\"]}"
+   },
+   {
+    "ok": true,
+    "msg": "A's maze fail counted once on B's ladder; A's overlay closes; brother safe",
+    "shim": false,
+    "info": "{\"B\": [{\"fails\": 1, \"hint\": 0, \"stage\": 3}, {\"fails\": 2, \"hint\": 1, \"stage\": 3}]}"
+   },
+   {
+    "ok": true,
     "msg": "A: cave is black except a circle around the brother",
     "shim": false,
-    "info": "{\"lbl\": [\"АХ - АМЬД ЕРТӨНЦ\"], \"cx\": 2462, \"near\": 183.7, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1850, \"farAt\": [2365, 40], \"outside\": 14.3, \"outsideN\": 22}"
+    "info": "{\"lbl\": [\"hud:0\"], \"cx\": 2462, \"near\": 179.6, \"nearN\": 30, \"farMax\": 0, \"farAvg\": 0, \"farN\": 1850, \"farAt\": [2365, 40], \"outside\": 13.3, \"outsideN\": 22}"
    },
    {
     "ok": true,
     "msg": "B: ghost map of A's cave + brother light (from the network position)",
     "shim": false,
-    "info": "{\"blue\": 406, \"light\": 195, \"bx\": 2462}"
+    "info": "{\"blue\": 413, \"light\": 193, \"bx\": 2459}"
    },
    {
     "ok": true,
     "msg": "split: both steles open at the same time",
-    "shim": true,
+    "shim": false,
     "info": "{\"A\": {\"id\": \"PZ3A\", \"mode\": \"solve\", \"who\": 0, \"kind\": \"split\"}, \"B\": {\"id\": \"PZ3B\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"split\"}}"
    },
    {
     "ok": true,
     "msg": "split: each enters the other's symbols -> both partner gates open on both pages",
-    "shim": true,
+    "shim": false,
     "info": "{\"A\": {\"PZ3A\": true, \"G3A\": true, \"G3B\": true}, \"B\": {\"PZ3B\": true, \"G3A\": true, \"G3B\": true}}"
    },
    {
@@ -569,9 +635,7 @@
     "info": null
    }
   ],
-  "notes": [
-   "shim installed on both pages (needed because of B1)"
-  ],
+  "notes": [],
   "shots": [
    "tests/qa/shots/04_lobby_host_waiting.png",
    "tests/qa/shots/04_lobby_host_ready.png",
@@ -595,18 +659,18 @@
   "num": 5,
   "name": "Puzzle module suites (tests/puzzles, tests/puzzles-b)",
   "status": "PASS",
-  "secs": 119.4,
+  "secs": 128.6,
   "error": null,
   "checks": [
    {
     "ok": true,
-    "msg": "tests/puzzles/test_puzzles.py: exit 0, 43 ok, 0 FAIL (103s)",
+    "msg": "tests/puzzles/test_puzzles.py: exit 0, 43 ok, 0 FAIL (108s)",
     "shim": false,
     "info": "[\"ALL OK\"]"
    },
    {
     "ok": true,
-    "msg": "tests/puzzles-b/test_puzzles_b.py: exit 0, 75 ok, 0 FAIL (17s)",
+    "msg": "tests/puzzles-b/test_puzzles_b.py: exit 0, 75 ok, 0 FAIL (20s)",
     "shim": false,
     "info": "[\"all checks passed\"]"
    }
@@ -618,20 +682,20 @@
   "num": 6,
   "name": "Performance: ch2, 600 updates+renders < 4 s",
   "status": "PASS",
-  "secs": 14.0,
+  "secs": 15.4,
   "error": null,
   "checks": [
    {
     "ok": true,
-    "msg": "ch2 start, 8 enemies: 600 x (update+render) = 212 ms (0.35 ms/frame), limit 4000",
+    "msg": "ch2 start, all 5 enemies of the level (Phase 1: 5, the шулам left): 600 x (update+render) = 264 ms (0.44 ms/frame), limit 4000",
     "shim": false,
-    "info": "212.1"
+    "info": "264.1"
    },
    {
     "ok": true,
     "msg": "cave (ghost map + dark zone in view): 600 x (update+render) = 263 ms (0.44 ms/frame)",
     "shim": false,
-    "info": "262.6"
+    "info": "263.1"
    },
    {
     "ok": true,
@@ -641,11 +705,97 @@
    }
   ],
   "notes": [
-   "info (not a pass/fail criterion): forcing a raster flush every frame (1-px getImageData), dpr 2 software raster: 30.3 ms/frame",
-   "info: real rAF loop, dpr 2 (1688x780 canvas), headless software raster: 44.4 fps, frame p50 16.7 ms, p95 33.4 ms (dpr 1 holds 60 fps)"
+   "info (not a pass/fail criterion): forcing a raster flush every frame (1-px getImageData), dpr 2 software raster: 34.0 ms/frame",
+   "info: real rAF loop, dpr 2 (1688x780 canvas), headless software raster: 35.5 fps, frame p50 33.3 ms, p95 33.4 ms (dpr 1 holds 60 fps)"
   ],
   "shots": [
    "tests/qa/shots/06_perf_cave_sister.png"
+  ]
+ },
+ {
+  "num": 7,
+  "name": "Online ch2 end to end (walk + real overlays on two pages, 0 deaths)",
+  "status": "PASS",
+  "secs": 27.0,
+  "error": null,
+  "checks": [
+   {
+    "ok": true,
+    "msg": "host starts ch2 online: A = brother, B = sister, same seed",
+    "shim": false,
+    "info": "{\"A\": [0, 429382483], \"B\": [1, 429382483]}"
+   },
+   {
+    "ok": true,
+    "msg": "A + B sections walked on both pages (host sees stage B done from the sister's network position)",
+    "shim": false,
+    "info": "{\"A stage\": 2, \"B\": {\"ok\": true, \"i\": 725, \"x\": 1494.3}}"
+   },
+   {
+    "ok": true,
+    "msg": "C: A reads the clue on its page, B enters it -> G1 opens on A",
+    "shim": false,
+    "info": "{\"seq\": [\"mountain\", \"wave\", \"ulzii\", \"moon\"], \"G1\": true}"
+   },
+   {
+    "ok": true,
+    "msg": "D: brother passes the shadow wolf field",
+    "shim": false,
+    "info": "{\"ok\": true, \"i\": 190, \"x\": 2292.3}"
+   },
+   {
+    "ok": true,
+    "msg": "E: B opens the cave map, A walks the doors -> G2 opens (and B records PZ2 as solved)",
+    "shim": false,
+    "info": "{\"clue\": {\"id\": \"PZ2\", \"mode\": \"clue\", \"who\": 1, \"kind\": \"maze\"}, \"A\": {\"PZ2\": true, \"G2\": true}}"
+   },
+   {
+    "ok": true,
+    "msg": "E: brother crosses the dark cave",
+    "shim": false,
+    "info": "{\"ok\": true, \"i\": 159, \"x\": 2734}"
+   },
+   {
+    "ok": true,
+    "msg": "F: split across the pages -> G3A opens on A and G3B on B",
+    "shim": false,
+    "info": "{\"A\": {\"PZ3A\": true, \"G3A\": true}, \"B\": {\"PZ3B\": true, \"G3B\": true}}"
+   },
+   {
+    "ok": true,
+    "msg": "G: sister over the step stone and the trunk to 3520",
+    "shim": false,
+    "info": "{\"ok\": true, \"i\": 103, \"x\": 3518.3}"
+   },
+   {
+    "ok": true,
+    "msg": "H: brother reaches the pocket; A reads the drum, B plays it -> G4 opens on A",
+    "shim": false,
+    "info": "{\"clue\": {\"id\": \"PZ4\", \"mode\": \"clue\", \"who\": 0, \"kind\": \"drum\"}, \"solve\": {\"id\": \"PZ4\", \"mode\": \"solve\", \"who\": 1, \"kind\": \"drum\"}, \"beats\": [1, 0, 1, 1, 0, 1], \"dom\": [1, 0, 1, 1, 0, 1], \"G4\": true}"
+   },
+   {
+    "ok": true,
+    "msg": "exit: host sees both at the ovoo -> {t:exit} -> chapterEnd on both pages",
+    "shim": false,
+    "info": "{\"A\": \"done\", \"B\": \"done\", \"endA\": \"ch2\", \"endB\": \"ch2\"}"
+   },
+   {
+    "ok": true,
+    "msg": "online ch2 completed with 0 deaths on both pages",
+    "shim": false,
+    "info": "{\"A\": {\"mode\": \"done\", \"stage\": 10, \"deaths\": 0, \"active\": 0, \"b\": [3942, 190, false], \"s\": [3944, 190], \"W1\": {\"x\": 590, \"st\": \"patrol\", \"face\": 1}, \"SW1\": {\"x\": 1792, \"st\": \"patrol\", \"face\": -1}, \"W2\": {\"x\": 3578, \"st\": \"patrol\", \"face\": -1}, \"fails\": 0, \"pulls\": 0}, \"B\": {\"mode\": \"done\", \"stage\": 10, \"deaths\": 0, \"active\": 1, \"b\": [3943, 190, false], \"s\": [3943, 190], \"W1\": null, \"SW1\": null, \"…"
+   },
+   {
+    "ok": true,
+    "msg": "no console/page errors on either page",
+    "shim": false,
+    "info": null
+   }
+  ],
+  "notes": [],
+  "shots": [
+   "tests/qa/shots/07_A_end.png",
+   "tests/qa/shots/07_B_end.png"
   ]
  }
 ]

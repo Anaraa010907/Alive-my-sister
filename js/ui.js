@@ -35,9 +35,15 @@ var L = {
   hooked: null,            // the TW.net object we subscribed to
   leftOnce: false,
   reconnecting: false,
-  errFull: false           // the 'err' view shows «Өрөө дүүрсэн байна» instead of the network message
+  errFull: false,          // the 'err' view shows «Өрөө дүүрсэн байна» instead of the network message
+  diff: 'normal'           // host: the difficulty this room plays at (sent as presence `diff`)
 };
 var PL = { waiting: false, pausedByMe: false, kind: 'left' };   // partner-left overlay
+var curPart = null;        // last TW.on('part') payload {chapter, index, id, memory} of the running chapter
+var DIFFS = ['easy', 'normal'];
+var DIFF_NAME = { easy: 'Хөнгөн', normal: 'Энгийн' };
+var DIFF_KEY = 'tw.ui.difficulty';   // used only until the engine provides setDifficulty()/difficulty()
+var localDiff = null;
 var rotateOn = false, pausedByRotate = false;
 
 var ROLE_NAME = ['Ах', 'Дүү'];
@@ -96,22 +102,87 @@ function roleOf(info){ var r = info && info.role; return r === 0 || r === 1 ? r 
 function mm(q){ try{ return !!(window.matchMedia && window.matchMedia(q).matches); }catch(_){ return false; } }
 
 /* ---------- data ---------- */
+/* Phase 1 engine API (docs/design/phase1-brief.md): progress() / resumeTarget() / setDifficulty() / difficulty()
+   and chapters()[i].parts / .resumePart. Every use is feature-detected: an older engine gets the v2 behaviour. */
+function debugUrl(){ try{ return /[?&]debug=1(?:[&#]|$)/.test(location.search); }catch(_){ return false; } }
+function progressNow(){
+  var p = hasApi('progress') ? call('progress') : null;
+  return p && typeof p === 'object' ? p : null;
+}
+function resumeEntry(prog, id){
+  var r = prog && prog.resume ? prog.resume[id] : null;       // {part, partId} or the §6 shorthand: a number
+  if(r == null) return null;
+  var n = typeof r === 'object' ? +r.part : +r;
+  return isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
 function chapters(){
   var r = call('chapters'), out = [];
   if(!Array.isArray(r)) return out;
+  var prog = null, progRead = false;
   for(var i = 0; i < r.length; i++){
     var c = r[i];
     if(!c || c.id == null) continue;
+    if(c.hidden && !debugUrl()) continue;          // test fixtures such as chT: only with ?debug=1
     var b = c.best && isFinite(+c.best.time) ? { time: +c.best.time, deaths: +c.best.deaths || 0 } : null;
+    var parts = numOr(c.parts, 1);
+    var rp = c.resumePart != null && isFinite(+c.resumePart) ? Math.floor(+c.resumePart) : null;
+    if(rp == null && parts > 1){ if(!progRead){ prog = progressNow(); progRead = true; } rp = resumeEntry(prog, String(c.id)); }
+    rp = rp == null ? 0 : Math.max(0, Math.min(parts - 1, rp));
     out.push({
       id: String(c.id),
       num: numOr(c.num, out.length + 1),
       title: c.title ? String(c.title) : '',
       unlocked: c.unlocked === undefined ? true : !!c.unlocked,
-      best: b
+      best: b,
+      parts: parts,
+      resumePart: rp,
+      noDeath: !!c.noDeath          // QA one-liner: the card renderer reads c.noDeath (hide «… удаа үхсэн»)
     });
   }
   return out;
+}
+/* What «Ганцаараа тоглох» starts: the engine's resumeTarget() (part level) when it has one, else the v2 rule. */
+function soloTarget(list){
+  list = list || chapters();
+  if(hasApi('resumeTarget')){
+    var r = call('resumeTarget');
+    if(r && r.id != null){
+      var id = String(r.id), c = findCh(id, list);
+      if(!c) c = { id: id, num: 0, title: '', unlocked: true, best: null, parts: 1, resumePart: 0 };   // e.g. the hidden debug chapter
+      if(c.unlocked){
+        var part = isFinite(+r.part) && +r.part > 0 ? Math.floor(+r.part) : 0;
+        if(c.parts > 1) part = Math.min(part, c.parts - 1);
+        return { ch: c, part: part };
+      }
+    }
+  }
+  var t = continueTarget(list);
+  return t ? { ch: t, part: 0 } : null;
+}
+
+/* difficulty: 'easy' | 'normal'. Engine first; before the engine has it, a UI-local value (localStorage). */
+function normDiff(d){ return d === 'easy' ? 'easy' : 'normal'; }
+/* Menus show the saved preference: progress().difficulty. (Engine difficulty() is the running session's value,
+   which online is the host's, so it is only the fallback.) */
+function getDifficulty(){
+  var p = progressNow();
+  if(p && (p.difficulty === 'easy' || p.difficulty === 'normal')) return p.difficulty;
+  if(hasApi('difficulty')){ var d = call('difficulty'); if(d === 'easy' || d === 'normal') return d; }
+  if(localDiff == null){ try{ localDiff = localStorage.getItem(DIFF_KEY); }catch(_){} }
+  return normDiff(localDiff);
+}
+function setDifficulty(d){
+  d = normDiff(d);
+  if(hasApi('setDifficulty')) call('setDifficulty', d);
+  else{ localDiff = d; try{ localStorage.setItem(DIFF_KEY, d); }catch(_){} }
+  renderDiff();
+}
+/* A choice made before the engine had setDifficulty() is handed over once, then the UI key is dropped. */
+function migrateDiff(){
+  if(!hasApi('setDifficulty')) return;
+  var v = null; try{ v = localStorage.getItem(DIFF_KEY); }catch(_){}
+  if(v === 'easy' || v === 'normal'){ call('setDifficulty', v); try{ localStorage.removeItem(DIFF_KEY); }catch(_){} }
+  localDiff = null;
 }
 /* Solo "continue": the first unlocked chapter without a best record, else the last unlocked one. */
 function continueTarget(list){
@@ -129,11 +200,13 @@ function findCh(id, list){
   for(var i = 0; i < list.length; i++) if(list[i].id === id) return list[i];
   return null;
 }
-function chName(c){ return c ? ord(c.num) + (c.title ? ' · ' + c.title : '') : ''; }
+function chName(c){ return c ? (c.num ? ord(c.num) : c.id) + (c.title ? ' · ' + c.title : '') : ''; }
+function partText(c, part){ return c && c.parts > 1 ? 'хэсэг ' + (part + 1) + '/' + c.parts : ''; }
 function current(){
   var c = call('current');
   if(!c || c.id == null) return null;
-  return { id: String(c.id), num: numOr(c.num, 0), title: c.title ? String(c.title) : '' };
+  return { id: String(c.id), num: numOr(c.num, 0), title: c.title ? String(c.title) : '',
+           part: isFinite(+c.part) && c.part != null ? Math.floor(+c.part) : -1, parts: numOr(c.parts, 0) };
 }
 function isTouch(){ return !!call('touchUI'); }
 function isTouchDevice(){
@@ -160,9 +233,13 @@ function goLandscape(){
 }
 
 /* ---------- actions (all run synchronously inside the click / key handler: audio unlock) ---------- */
-function startGame(id){
+/* part: index to start at (0 = the chapter's beginning). With the Phase 1 engine (resumeTarget present) the
+   options object {mode, part, difficulty} goes to startChapter(); an older engine gets startSolo(id). */
+function startGame(id, part){
   id = id || 'ch1';
-  if(hasApi('startSolo')) call('startSolo', id); else call('startChapter', id);
+  part = part > 0 ? Math.floor(part) : 0;
+  if(hasApi('resumeTarget') && hasApi('startChapter')) call('startChapter', id, { mode: 'solo', part: part, difficulty: getDifficulty() });
+  else if(hasApi('startSolo')) call('startSolo', id); else call('startChapter', id);
   if(call('isPaused')) call('pause', false);
   setState('playing');
 }
@@ -225,6 +302,7 @@ function peerNow(){
 function pushInfo(){
   var o = { role: L.myRole, at: L.at };
   if(isHost() && L.selCh) o.ch = L.selCh;
+  if(isHost()) o.diff = L.diff;          // the guest shows the host's difficulty in the room
   netCall('setInfo', o);
 }
 function resetRoom(){
@@ -235,7 +313,7 @@ function resetRoom(){
   clearTimeout(L.noteTimer);
   // net.js merges setInfo() into a payload that outlives the room: clear what the next room must not see
   // (a stale at:'game' would make a re-joining partner look like they are still in the game)
-  netCall('setInfo', { role: null, at: 'lobby', ch: null });
+  netCall('setInfo', { role: null, at: 'lobby', ch: null, diff: null });
 }
 function setNote(t){
   L.note = t || '';
@@ -299,6 +377,7 @@ function doCreate(){
     L.code = String(code || n.code || '').toUpperCase();
     L.host = true;
     L.myRole = 0;
+    L.diff = getDifficulty();
     L.selCh = defaultOnlineChapter();
     L.at = 'lobby';
     pushInfo();
@@ -333,6 +412,7 @@ function doJoin(){
     if(tok !== L.tok) return;
     L.code = String(n.code || keep).toUpperCase();
     L.host = false;
+    if(state === 'playing' || state === 'paused' || state === 'end') return;   // the host's start already arrived
     L.at = 'lobby';
     resolveRoles();                       // picks the role the host does not hold
     if(L.myRole == null){ L.myRole = 1; pushInfo(); }
@@ -400,7 +480,10 @@ function doOnlineStart(id){
   id = id || L.selCh;
   if(!id) return false;
   if(L.myRole === 0 || L.myRole === 1) pushInfo();
-  var ok = hasApi('startOnline') ? call('startOnline', id) : undefined;
+  // the host's difficulty: saved by setDifficulty() and carried to the guest by the engine's start message
+  // (before the engine has setDifficulty() the choice only lives in this UI and the room presence)
+  if(isHost() && hasApi('setDifficulty') && getDifficulty() !== L.diff) call('setDifficulty', L.diff);
+  var ok = hasApi('startOnline') ? call('startOnline', id, { difficulty: L.diff }) : undefined;
   if(ok === false || ok === undefined && !hasApi('startOnline')){
     L.selCh = id;
     if(state !== 'lobby'){ setView('room'); setState('lobby'); }
@@ -427,16 +510,18 @@ function leaveToTitle(){
 
 var ACTIONS = {
   solo: function(){
-    goLandscape(); var t = continueTarget(), id = t ? t.id : 'ch1';
-    if(id === 'ch1' && TW.intro && !TW.intro.seen()){ call('unlockAudio'); TW.intro.play(function(){ startGame('ch1'); }); return; }
-    startGame(id);
+    goLandscape();
+    var t = soloTarget(), id = t ? t.ch.id : 'ch1', part = t ? t.part : 0;
+    // opening film: only before the very first solo start of chapter 1 at its beginning
+    if(id === 'ch1' && part === 0 && TW.intro && !TW.intro.seen()){ call('unlockAudio'); TW.intro.play(function(){ startGame('ch1', 0); }); return; }
+    startGame(id, part);
   },
   intro: function(){ if(!TW.intro) return; goLandscape(); call('unlockAudio'); TW.intro.play(function(){ if(lastKeyboard) focusPrimary(el.title); }); },
   start: function(){ ACTIONS.solo(); },
   online: openLobby,
   chapters: openChapters,
   back: closeChapters,
-  play: function(btn){ var id = btn.getAttribute('data-id'); if(id){ goLandscape(); startGame(id); } },
+  play: function(btn){ var id = btn.getAttribute('data-id'); if(id){ goLandscape(); startGame(id, 0); } },   // the list always starts at part 0
   resume: doResume,
   restart: doRestart,
   sound: toggleSound,
@@ -461,6 +546,11 @@ var ACTIONS = {
   join: doJoin,
   retry: function(){ L.joinErr = ''; setView('menu'); },
   role: function(b){ pickRole(b.getAttribute('data-role')); },
+  diff: function(b){
+    var d = normDiff(b.getAttribute('data-diff'));
+    if(b.closest && b.closest('.twui-lobby')){ if(!isHost()) return; L.diff = d; setDifficulty(d); pushInfo(); renderRoom(); }
+    else setDifficulty(d);
+  },
   pickCh: function(b){ pickChapter(b.getAttribute('data-id')); },
   ostart: function(){ var c = canStart(); if(c.ok) doOnlineStart(L.selCh); else { el.rWhy.textContent = c.why; } },
   plWait: function(){ PL.waiting = true; renderPeerLeft(); focusPrimary(el.peerleft); },
@@ -520,6 +610,41 @@ function btn(label, act, cls, extra){
   return h('button', 'twui-btn' + (cls ? ' ' + cls : ''), a, label);
 }
 
+/* Хөнгөн / Энгийн: two pressed-state buttons in one group (arrows, Enter, Tab and touch all work) */
+function diffToggle(cls){
+  var g = h('div', 'twui-diff' + (cls ? ' ' + cls : ''), { role: 'group', 'aria-label': 'Хүндрэл' });
+  for(var i = 0; i < DIFFS.length; i++){
+    g.appendChild(h('button', 'twui-diff-b', { type: 'button', 'data-act': 'diff', 'data-diff': DIFFS[i], 'aria-pressed': 'false' },
+      h('span', 'twui-diff-t', null, DIFF_NAME[DIFFS[i]])));
+  }
+  return g;
+}
+function paintDiff(g, d){
+  if(!g) return;
+  var bs = g.querySelectorAll('.twui-diff-b');
+  for(var i = 0; i < bs.length; i++){
+    var on = bs[i].getAttribute('data-diff') === d;
+    bs[i].classList.toggle('is-on', on);
+    bs[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+function renderDiff(){
+  if(!el.tDiff) return;
+  paintDiff(el.tDiff, getDifficulty());
+  paintDiff(el.rDiff, L.diff);
+}
+/* part progress: one segment per part; done / the part you are in / still ahead */
+function renderBar(bar, c, part, complete){
+  if(!bar) return;
+  bar.textContent = '';
+  var n = c ? c.parts : 0;
+  show(bar, n > 1);
+  if(n <= 1) return;
+  for(var i = 0; i < n; i++){
+    bar.appendChild(h('i', complete || i < part ? 'is-done' : i === part ? 'is-cur' : null));
+  }
+}
+
 function buildTitle(){
   var lead = h('p', 'twui-lead', null, [
     h('span', 'twui-nw', null, [h('span', 'twui-b', null, 'ах'), ' — амьд ертөнц']),
@@ -528,9 +653,10 @@ function buildTitle(){
   ]);
   el.tSolo = btn('Ганцаараа тоглох', 'solo', 'twui-btn--primary', { 'data-primary': '', 'aria-describedby': 'twui-cont' });
   el.tCont = h('span', 'twui-capline', { id: 'twui-cont' });
+  el.tBar = h('span', 'twui-pbar twui-pbar--title', { 'aria-hidden': 'true', hidden: '' });
   el.tOnline = btn('Онлайн тоглох', 'online', 'twui-btn--primary twui-btn--duo', { 'aria-describedby': 'twui-oncap' });
   el.tChapters = btn('Бүлгүүд', 'chapters', 'twui-btn--ghost');
-  el.tColSolo = h('div', 'twui-tcol', null, [el.tSolo, el.tCont]);
+  el.tColSolo = h('div', 'twui-tcol', null, [el.tSolo, el.tCont, el.tBar]);
   el.tColOnline = h('div', 'twui-tcol', null, [el.tOnline, h('span', 'twui-capline', { id: 'twui-oncap' }, 'Хоёр утсаар, хамтдаа')]);
   el.tIntro = h('button', 'twui-linkbtn', { type: 'button', 'data-act': 'intro' }, 'Эхлэлийн бичлэг');
   el.tColCh = h('div', 'twui-tcol twui-tcol--sm', null, [el.tChapters, el.tIntro]);
@@ -542,8 +668,10 @@ function buildTitle(){
     h('div', 'twui-trow', null, [el.tColSolo, el.tColOnline, el.tColCh]),
     el.keys
   ]);
+  // difficulty: small, in the bottom-left corner (the «Prototype» tag sits bottom-right); last in focus order
+  el.tDiff = diffToggle('twui-diff--title');
   return h('section', 'twui-ov twui-title', { 'aria-label': 'Хоёр ертөнц' }, [
-    inner, h('p', 'twui-tag twui-tag--corner', null, 'Prototype')
+    inner, el.tDiff, h('p', 'twui-tag twui-tag--corner', null, 'Prototype')
   ]);
 }
 
@@ -651,19 +779,24 @@ function buildLobby(){
   el.rChips = h('div', 'twui-chips', { role: 'group', 'aria-label': 'Бүлэг' });
   el.rStart = btn('Эхлэх', 'ostart', 'twui-btn--primary twui-btn--start', { 'data-primary': '' });
   el.rWhy = h('p', 'twui-why', { 'aria-live': 'polite' });
+  el.rDiff = diffToggle('twui-diff--room');
   el.rHostBlock = h('div', 'twui-hostblock', null, [
-    h('p', 'twui-label', null, 'Бүлэг'),
-    el.rChips,
+    h('div', 'twui-setrow', null, [
+      h('div', 'twui-setcol twui-setcol--ch', null, [h('p', 'twui-label', null, 'Бүлэг'), el.rChips]),
+      h('div', 'twui-setcol twui-setcol--diff', null, [h('p', 'twui-label', null, 'Хүндрэл'), el.rDiff])
+    ]),
     h('div', 'twui-startrow', null, [el.rStart, el.rWhy])
   ]);
   el.rGuestCh = h('span', 'twui-guest-ch');
+  el.rGuestDiff = h('span', 'twui-guest-ch twui-guest-diff');
   el.rGuestBlock = h('div', 'twui-guestblock', null, [
     h('p', 'twui-label', null, 'Бүлэг'),
     h('p', 'twui-guest-wait', { role: 'status' }, [
       h('span', 'twui-dots', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i')]),
       'Найз чинь бүлгээ сонгож байна…'
     ]),
-    el.rGuestCh
+    el.rGuestCh,
+    el.rGuestDiff
   ]);
   var right = h('div', 'twui-room-r', null, [
     h('p', 'twui-label', null, 'Дүрээ сонго'),
@@ -755,7 +888,8 @@ function buildCard(){
 }
 
 function buildPauseBtn(){
-  return h('button', 'twui-pausebtn', { type: 'button', 'aria-label': 'Түр зогсоох', title: 'Түр зогсоох (Esc)', hidden: '' },
+  // no title tooltip: nothing written appears while playing (the title screen legend lists Esc)
+  return h('button', 'twui-pausebtn', { type: 'button', 'aria-label': 'Түр зогсоох (Esc)', hidden: '' },
     h('span', 'twui-pausebtn-ico', { 'aria-hidden': 'true' }));
 }
 
@@ -792,16 +926,23 @@ function renderLegend(){
 }
 
 function renderTitle(){
-  var list = chapters(), t = continueTarget(list);
+  var list = chapters(), t = soloTarget(list);
   var any = list.length > 0;
   show(el.tColOnline, any);
   show(el.tColCh, any);
-  el.tCont.textContent = t ? chName(t) : ' ';
+  el.tCont.textContent = '';
+  if(t){
+    var mid = t.part > 0 && t.ch.parts > 1;
+    el.tCont.appendChild(document.createTextNode(chName(t.ch) + (mid ? ' · ' + (t.part + 1) + '/' + t.ch.parts : '')));
+    if(mid) el.tCont.appendChild(h('span', 'twui-sr', null, '. Үргэлжлүүлнэ: ' + partText(t.ch, t.part)));
+    renderBar(el.tBar, mid ? t.ch : null, t.part);
+  }else{ el.tCont.textContent = ' '; renderBar(el.tBar, null, 0); }
+  renderDiff();
   renderLegend();
 }
 
 function renderChapters(){
-  var list = chapters(), t = continueTarget(list);
+  var list = chapters(), st = soloTarget(list), t = st ? st.ch : null;
   el.list.textContent = '';
   el.list.className = 'twui-list' + (list.length <= 1 ? ' twui-list--one' : list.length === 2 ? ' twui-list--two' : '');
   if(!list.length){
@@ -810,22 +951,28 @@ function renderChapters(){
   }
   for(var i = 0; i < list.length; i++){
     var c = list[i];
-    var meta;
+    var meta, mid = c.unlocked && c.parts > 1 && c.resumePart > 0, bar = null;
     if(!c.unlocked){
       meta = h('span', 'twui-chap-meta', null, [h('span', 'twui-lock', { 'aria-hidden': 'true' }), 'Түгжээтэй']);
     }else if(c.best){
-      meta = h('span', 'twui-chap-meta', null, 'Шилдэг ' + fmtTime(c.best.time) + ' · ' + deathsText(c.best.deaths));
+      meta = h('span', 'twui-chap-meta', null, 'Шилдэг ' + fmtTime(c.best.time) + (c.noDeath ? '' : ' · ' + deathsText(c.best.deaths)));
+    }else if(mid){
+      meta = h('span', 'twui-chap-meta', null, 'Хэсэг ' + (c.resumePart + 1) + '/' + c.parts);
     }else{
       meta = h('span', 'twui-chap-meta', null, 'Тоглоогүй');
     }
-    var label = ord(c.num) + (c.title ? ': ' + c.title : '') + '. ' + meta.textContent;
+    // part progress (no list of parts, decision 5 in sections.md §7): a segment bar under the title
+    if(c.unlocked && c.parts > 1 && (mid || c.best)){ bar = h('span', 'twui-pbar', { 'aria-hidden': 'true' }); renderBar(bar, c, c.resumePart, !mid); }
+    var label = ord(c.num) + (c.title ? ': ' + c.title : '') + '. ' + meta.textContent +
+      (mid && c.best ? '. Хэсэг ' + (c.resumePart + 1) + '/' + c.parts : '') + (mid ? '. Эхнээс нь эхэлнэ.' : '');
     var isNext = t && t.id === c.id && c.unlocked;
     var b = h('button', 'twui-chap' + (c.unlocked ? '' : ' is-locked') + (isNext ? ' is-next' : ''),
       { type: 'button', 'data-act': 'play', 'data-id': c.id, 'aria-label': label }, [
         h('span', 'twui-chap-num', { 'aria-hidden': 'true' }, String(c.num)),
         h('span', 'twui-chap-body', null, [
           h('span', 'twui-chap-title', null, c.title || ord(c.num)),
-          meta
+          meta,
+          bar
         ])
       ]);
     if(!c.unlocked){ b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
@@ -852,9 +999,15 @@ function balanceGrid(grid){
 
 function fillPause(){
   var c = current(), online = isOnline(), host = isHost(), r = myGameRole();
+  // the part: current() has part/parts with the Phase 1 engine; else the last TW.on('part') payload
+  var cc = c ? findCh(c.id) : null, pi = c && c.part >= 0 ? c.part : (c && curPart && curPart.chapter === c.id ? curPart.index : -1);
+  if(cc && c.parts > 1) cc = { id: cc.id, parts: c.parts };
   el.pKick.textContent = 'Түр зогсоосон' + (c && c.num ? ' · ' + ord(c.num) : '') +
+    (cc && cc.parts > 1 && pi >= 0 ? ' · ' + partText(cc, pi) : '') +
     (online && (r === 0 || r === 1) ? ' · ' + ROLE_NAME[r] : '');
   el.pTitle.textContent = (c && c.title) || 'Хоёр ертөнц';
+  // restart() restarts the current part (Phase 1); a one-part chapter is still «Бүлгийг…»
+  el.pRestart.textContent = cc && cc.parts > 1 ? 'Хэсгийг дахин эхлэх' : 'Бүлгийг дахин эхлэх';
   show(el.pChapters, !online && chapters().length > 0);
   show(el.pRoom, online && host);
   show(el.pLeave, online);
@@ -873,7 +1026,7 @@ function fillEnd(d){
   el.eText.textContent = d.endText ? String(d.endText) : '';
   show(el.eText, !!d.endText);
   var hasStats = d.time != null || d.deaths != null;
-  el.eStats.textContent = hasStats ? 'Хугацаа ' + fmtTime(d.time) + ' · ' + deathsText(d.deaths) : '';
+  el.eStats.textContent = hasStats ? 'Хугацаа ' + fmtTime(d.time) + (d.noDeath ? '' : ' · ' + deathsText(d.deaths)) : '';
   show(el.eStats, hasStats);
   var hasNext = !!d.next;
   var canDrive = !online || host;
@@ -978,6 +1131,7 @@ function renderRoom(){
       chips[i].classList.toggle('is-on', on);
       chips[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    paintDiff(el.rDiff, L.diff);
     var cs = canStart();
     el.rStart.disabled = !cs.ok;
     el.rStart.setAttribute('aria-disabled', cs.ok ? 'false' : 'true');
@@ -986,6 +1140,9 @@ function renderRoom(){
   }else{
     var ch = p.info && p.info.ch != null ? findCh(String(p.info.ch)) : null;
     el.rGuestCh.textContent = ch ? 'Одоогоор: ' + chName(ch) : ' ';
+    var hd = p.info && (p.info.diff === 'easy' || p.info.diff === 'normal') ? p.info.diff : null;   // the host's choice
+    el.rGuestDiff.textContent = hd ? 'Хүндрэл: ' + DIFF_NAME[hd] : ' ';
+    el.rGuestDiff.setAttribute('data-diff', hd || '');
   }
 }
 function startPoll(){
@@ -1025,7 +1182,10 @@ function hidePeerLeft(resume){
   var was = state === 'peerleft';
   if(resume && PL.pausedByMe && call('isPaused')) call('pause', false);
   PL.pausedByMe = false; PL.waiting = false;
-  if(was && resume) setState('playing');
+  if(was && resume){
+    if(call('isPaused')){ fillPause(); setState('paused'); }   // it was paused before the partner left
+    else setState('playing');
+  }
 }
 
 /* ---------- rotate overlay ---------- */
@@ -1094,6 +1254,63 @@ function hideCard(){
   if(!el.card) return;
   el.card.classList.remove('is-on');
   show(el.card, false);
+}
+
+/* ---------- puzzle overlay header (#twpz is engine markup): wordless ----------
+   game.js writes the puzzle's Mongolian title / subtitle into .ti / .su. They stay in the DOM as the dialog's
+   accessible name (aria-labelledby) but are hidden visually (index.html <style>, #twpz[data-twui]); in their place
+   the header shows the puzzle kind's glyph and a role pictogram: see → speak (you hold the clue), hear → tap
+   (you solve), both (split stele). Icons come from TW.pzkit (js/puzzles.js); without it the header is just ✕. */
+var PZ_ROLE = {
+  tell: ['see', '>', 'speak'],
+  'do': ['hear', '>', 'tap'],
+  both: ['see', '>', 'speak', '|', 'hear', '>', 'tap']
+};
+function pzInfo(root){
+  // the Phase 1 engine tags #twpz with data-kind / data-mode ('clue'|'solve') / data-split
+  var dk = root.getAttribute('data-kind'), dm = root.getAttribute('data-mode');
+  if(dk && (dm === 'clue' || dm === 'solve')) return { kind: dk, mode: dm };
+  var b = root.querySelector('.b'), kind = null, mode = null;
+  var bb = b && b.querySelector('.twpzb-root'), a = b && b.querySelector('.twpz');
+  if(bb){ kind = bb.getAttribute('data-kind'); mode = bb.getAttribute('data-mode'); }
+  else if(a){
+    String(a.className).split(/\s+/).forEach(function(c){
+      if(c === 'twpz--clue') mode = 'clue'; else if(c === 'twpz--solve') mode = 'solve'; else if(c.indexOf('twpz--') === 0) kind = c.slice(6);
+    });
+  }
+  return { kind: kind, mode: mode };
+}
+function decoratePz(root){
+  var box = el.pzIco; if(!box) return;
+  box.textContent = '';
+  // accessible name: the engine's own aria-label on #twpz (Phase 1); an older engine writes visible text
+  // into .ti/.su, then those name the dialog (and are hidden by #twpz[data-twui]). Never both.
+  var ti = root.querySelector('.ti'), su = root.querySelector('.su');
+  if(root.getAttribute('aria-label')) root.removeAttribute('aria-labelledby');
+  else if(ti && su && ti.id && su.id) root.setAttribute('aria-labelledby', ti.id + ' ' + su.id);
+  var info = pzInfo(root), kit = TW.pzkit;
+  var role = info.mode === 'clue' ? 'tell' : info.mode === 'solve' ? (info.kind === 'split' ? 'both' : 'do') : '';
+  root.setAttribute('data-pz-kind', info.kind || '');
+  root.setAttribute('data-pz-role', role);
+  if(!kit || typeof kit.icon !== 'function') return;
+  kit.icon(kit.icons && kit.icons['k-' + info.kind] ? 'k-' + info.kind : 'k-puzzle', 'twpz-hico-kind', box);
+  if(role && typeof kit.pict === 'function') kit.pict(box, null, PZ_ROLE[role], 'twpz-hico-role twpz-hico-role--' + role);
+}
+function hookPuzzleHeader(){
+  var root = document.getElementById('twpz');
+  if(!root || root.hasAttribute('data-twui')) return;
+  var hd = root.querySelector('.h'), ti = root.querySelector('.ti'), su = root.querySelector('.su');
+  if(!hd || !ti || !su) return;
+  if(!ti.id) ti.id = 'twpz-ti';
+  if(!su.id) su.id = 'twpz-su';
+  el.pzIco = h('span', 'twpz-hico', { 'aria-hidden': 'true' });
+  hd.insertBefore(el.pzIco, ti);
+  root.setAttribute('data-twui', '');
+  if(typeof MutationObserver === 'function'){
+    new MutationObserver(safe(function(){ if(root.classList.contains('open')) decoratePz(root); }))
+      .observe(root, { attributes: true, attributeFilter: ['class'] });
+  }
+  if(root.classList.contains('open')) decoratePz(root);
 }
 
 /* ---------- events from the engine / network ---------- */
@@ -1165,6 +1382,23 @@ var onStatus = safe(function(d){
   }
   if(isOnline() && (state === 'playing' || state === 'paused' || state === 'end')) showPeerLeft('net');
 });
+/* Rejoin (Phase 1 engine): when the partner comes back the host sends {t:'sync'} and the guest continues by
+   itself. TW.on('sync') fires on the host ({sent:true}) right before the 'peer' event, and on the guest
+   ({sent:false, fresh}). Either side: close «Найз чинь гарлаа» and resume instead of meeting in the room.
+   (The engine skips the sync while the host's presence says at:'lobby'; then the old room path applies.) */
+var onSync = safe(function(d){
+  if(state === 'peerleft') hidePeerLeft(true);
+  if(d && d.sent === false){ L.at = 'game'; pushInfo(); }
+});
+var onPart = safe(function(d){
+  curPart = d && d.chapter != null ? { chapter: String(d.chapter), index: +d.index || 0, id: d.id, memory: !!d.memory } : null;
+  if(state === 'paused') fillPause();
+});
+var onProgress = safe(function(){
+  if(state === 'title') renderTitle();
+  else if(state === 'chapters' && !(el.chapters.contains(document.activeElement))) renderChapters();
+});
+var onDifficulty = safe(function(){ renderDiff(); });
 var onPeerMenu = safe(function(){
   if(!isOnline()) return;
   if(state === 'playing' || state === 'paused' || state === 'end' || state === 'chapters' || state === 'peerleft'){
@@ -1277,9 +1511,15 @@ function build(){
     TW.on('onlineStart', onOnlineStart);
     TW.on('peer', onPeer);
     TW.on('peerMenu', onPeerMenu);
+    TW.on('part', onPart);              // Phase 1 engine events (harmless when never emitted)
+    TW.on('progress', onProgress);
+    TW.on('difficulty', onDifficulty);
+    TW.on('sync', onSync);
     TW.on('layout', safe(function(){ relegend(); checkRotate(); }));
   }
   hookNet();
+  hookPuzzleHeader();
+  migrateDiff();
 
   renderTitle();
   state = '';
