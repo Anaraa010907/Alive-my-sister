@@ -48,8 +48,8 @@ function capped(p, ms){ return Promise.race([Promise.resolve(p).catch(noop), del
 
 // ---------------- events ----------------
 const handlers = { message: [], peer: [], status: [] };
-function emit(ev, data){
-  (handlers[ev] || []).slice().forEach(f => { try { f(data); } catch(e){ try { console.error('[TW.net] ' + ev + ' handler', e); } catch(_){} } });
+function emit(ev, data, extra){
+  (handlers[ev] || []).slice().forEach(f => { try { f(data, extra); } catch(e){ try { console.error('[TW.net] ' + ev + ' handler', e); } catch(_){} } });
 }
 
 // ---------------- state ----------------
@@ -124,7 +124,7 @@ function onEnvelope(env){
   // ignore a known third client (e.g. one that lost the join race); unknown senders are accepted because
   // a broadcast can arrive slightly before that sender's presence does
   if (from && S.peer && from !== S.peer.id && S.members.some(p => p.id === from)) return;
-  emit('message', env.m);
+  emit('message', env.m, from || null);   // 2nd argument: the sender's id (presence id), for the engine's per-sender checks
 }
 
 // ---------------- send queue: ≤ 20/s, 'st' coalesced, everything else in order ----------------

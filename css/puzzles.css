@@ -49,7 +49,9 @@
 .twpz-msg{min-height:17px;font-size:12.5px;line-height:1.35;color:var(--twpz-dim)}
 .twpz-msg.is-ok{color:var(--twpz-blue)}
 .twpz-msg.is-bad{color:var(--twpz-red-text)}
-.twpz-count{font-size:13px;letter-spacing:.04em;color:var(--twpz-dim);font-variant-numeric:tabular-nums}
+.twpz-count{display:flex;align-items:center;gap:6px;font-size:15px;letter-spacing:.04em;color:var(--twpz-dim);font-variant-numeric:tabular-nums}
+.twpz-count .twpz-ico{height:22px}
+.twpz-count-n{font-family:var(--twpz-title-font);font-size:18px;color:var(--twpz-ink)}
 
 /* ---------- buttons ---------- */
 .twpz-row{display:flex;gap:8px}
@@ -78,6 +80,89 @@
 @keyframes twpz-bad{0%,100%{transform:none}20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
 @keyframes twpz-nudge{0%,100%{transform:none}30%{transform:translateX(-4px)}65%{transform:translateX(3px)}}
 @media (prefers-reduced-motion:reduce){ .twpz.is-solved .twpz-stage,.twpz.is-failed .twpz-stage,.is-nudge{animation:none} }
+
+/* ---------- wordless icon kit (js/puzzles.js ICONS; also used by puzzles-b.js and the #twpz header in ui.js) ----------
+   Meaning comes from shape + motion; colour only supports it. Every icon is aria-hidden: its owner carries
+   the Mongolian aria-label or a .twpz-sr live text. */
+.twpz-i{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0}
+.twpz-ico{display:block;width:auto;height:24px;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.twpz-ico .f{fill:currentColor;stroke:none}
+.twpz-ico .ia-rip,.twpz-ico .ia-pulse{transform-box:fill-box;transform-origin:center}
+.twpz-ico .ia-rip{opacity:0}
+.twpz-ico .ia-ring{stroke-dasharray:1;stroke-dashoffset:1;opacity:.95}
+.twpz-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+/* a pictogram sentence: see / speak / hear / tap / hold / order … */
+.twpz-pict{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;color:var(--twpz-ink)}
+.twpz-pict .twpz-ico{height:26px}
+.twpz-pict .twpz-i--sep{color:var(--twpz-faint)}
+.twpz-pict .twpz-i--sep .twpz-ico{height:18px}
+.twpz-pict-gap{flex:none;width:10px}
+.twpz-pict .twpz-beat{background:var(--twpz-dim)}
+.twpz-how{padding:4px 0 2px}
+.twpz-how .twpz-ico{height:34px}
+.twpz-how .twpz-ico--speak,.twpz-how .twpz-ico--see{color:var(--twpz-red-text)}
+.twpz-how .twpz-ico--hear{color:var(--twpz-blue)}
+.twpz-legend2{display:flex;flex-direction:column;gap:4px}
+.twpz-legend2 .twpz-pict .twpz-ico{height:26px}
+.twpz-pict--tip{gap:6px 10px;color:var(--twpz-dim)}
+.twpz-pict--tip .twpz-ico{height:26px}
+/* icon buttons */
+.twpz-btn--ico{display:inline-flex;align-items:center;justify-content:center;padding:0 10px}
+.twpz-btn--ico .twpz-ico{height:24px}
+.twpz-btn--go.twpz-btn--ico .twpz-ico{height:26px;stroke-width:2.2}
+.is-point{animation:twpz-point 1.25s ease-in-out}
+@keyframes twpz-point{0%,100%{box-shadow:0 0 0 0 rgba(239,233,220,0)}25%,65%{box-shadow:0 0 0 6px rgba(239,233,220,.22);border-color:var(--twpz-ink)}}
+/* status line: one icon (the text is for screen readers) */
+.twpz-msg{position:relative;display:flex;align-items:center;min-height:26px}
+.twpz-msg-i{display:inline-flex;line-height:0}
+.twpz-msg-i .twpz-ico{height:26px}
+.twpz-msg.has-ico .twpz-msg-i{animation:twpz-pop .22s ease-out}
+.twpz-msg.is-ok .twpz-msg-i .twpz-ico,.twpz-msg.is-bad .twpz-msg-i .twpz-ico{height:32px;stroke-width:2}
+.twpz-msg .ia-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:twpz-draw .45s .08s ease-out forwards}
+/* keyboard hint caps (desktop only): digits stay, «Space» is a drawn bar */
+.twpz-kbd .twpz-ico{height:14px;stroke-width:1.6}
+
+/* motion vocabulary */
+.ia-out .ia-w1,.ia-out .ia-w2,.ia-out .ia-w3,.ia-in .ia-w1,.ia-in .ia-w2,.ia-in .ia-w3{animation:twpz-wave 1.6s ease-in-out infinite}
+.ia-out .ia-w2{animation-delay:.2s}.ia-out .ia-w3{animation-delay:.4s}
+.ia-in .ia-w3{animation-delay:0s}.ia-in .ia-w2{animation-delay:.2s}.ia-in .ia-w1{animation-delay:.4s}
+.ia-press{animation:twpz-press 1.6s ease-in-out infinite}
+.ia-hold{animation:twpz-holdp 1.9s ease-in-out infinite}
+.ia-rip{animation:twpz-tapr 1.6s ease-out infinite}
+.ia-rip2{animation-delay:.8s}
+.ia-ring{animation:twpz-ring 1.9s linear infinite}
+.ia-pupil{transform-box:fill-box;transform-origin:center;animation:twpz-blink 4s ease-in-out infinite}
+.ia-s1,.ia-s2,.ia-s3,.ia-s4{opacity:.3;animation:twpz-seq 2.4s ease-in-out infinite}
+.ia-s2{animation-delay:.3s}.ia-s3{animation-delay:.6s}.ia-s4{animation-delay:.9s}
+.twpz-ico--link .ia-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:twpz-link 2.4s ease-in-out infinite}
+.ia-shake{transform-box:fill-box;transform-origin:center;animation:twpz-shk .5s ease-in-out 2}
+.ia-boom{animation:twpz-boom .7s ease-out 2}
+.ia-pulse{animation:twpz-ring2 1.8s ease-out infinite}
+.ia-swap{animation:twpz-swap 2.4s ease-in-out infinite}
+.twpz-i--flash-s .twpz-ico,.twpz-i--flash-l .twpz-ico{animation:twpz-flashs 2.2s steps(1,end) infinite}
+.twpz-i--flash-l .twpz-ico{animation-name:twpz-flashl}
+@keyframes twpz-wave{0%,100%{opacity:.22}35%{opacity:1}}
+@keyframes twpz-press{0%,40%,100%{transform:none}20%{transform:translateY(1.6px)}}
+@keyframes twpz-holdp{0%,100%{transform:none}10%,75%{transform:translateY(1.6px)}}
+@keyframes twpz-tapr{0%,15%{opacity:0;transform:scale(.4)}22%{opacity:.9}55%,100%{opacity:0;transform:scale(1.35)}}
+@keyframes twpz-ring{0%,10%{stroke-dashoffset:1}75%{stroke-dashoffset:0}76%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes twpz-blink{0%,92%,100%{transform:none}95%{transform:scaleY(.15)}}
+@keyframes twpz-seq{0%,100%{opacity:.3}12%,40%{opacity:1}}
+@keyframes twpz-link{0%,20%{stroke-dashoffset:1}55%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:.3}}
+@keyframes twpz-draw{to{stroke-dashoffset:0}}
+@keyframes twpz-shk{0%,100%{transform:none}25%{transform:translateX(-1.6px) rotate(-6deg)}75%{transform:translateX(1.6px) rotate(6deg)}}
+@keyframes twpz-boom{0%{opacity:.2}40%{opacity:1}100%{opacity:.45}}
+@keyframes twpz-ring2{0%{opacity:.7;transform:scale(.7)}70%,100%{opacity:0;transform:scale(1.25)}}
+@keyframes twpz-swap{0%,100%{transform:translateX(-1.2px)}50%{transform:translateX(1.2px)}}
+@keyframes twpz-flashs{0%{color:#fff;filter:drop-shadow(0 0 4px rgba(239,233,220,.9))}12%,100%{color:var(--twpz-faint);filter:none}}
+@keyframes twpz-flashl{0%{color:#fff;filter:drop-shadow(0 0 4px rgba(239,233,220,.9))}48%,100%{color:var(--twpz-faint);filter:none}}
+@media (prefers-reduced-motion:reduce){
+  .twpz-ico *,.twpz-i--flash-s .twpz-ico,.twpz-i--flash-l .twpz-ico,.twpz-msg.has-ico .twpz-msg-i,.is-point{animation:none!important}
+  .ia-s1,.ia-s2,.ia-s3,.ia-s4{opacity:1}
+  .twpz-msg .ia-draw,.twpz-ico--link .ia-draw{stroke-dashoffset:0}
+  .twpz-ico .ia-ring{stroke-dashoffset:.35}
+  .twpz-i--flash-s .twpz-ico{color:var(--twpz-ink)}
+}
 
 /* svg art fills its stage */
 .twpz-art{display:block;width:100%;height:100%;max-height:100%}
@@ -137,9 +222,11 @@
 .twpz-beat--long{width:36px}
 .twpz-beats .twpz-beat:last-child{animation:twpz-pop .2s ease-out}
 @keyframes twpz-pop{0%{transform:scale(.4);opacity:.3}100%{transform:none;opacity:1}}
-.twpz-beats-empty{font-size:12.5px;color:var(--twpz-faint)}
+.twpz-beats-empty{display:inline-block;flex:none;width:13px;height:13px;border-radius:999px;border:1.5px dashed var(--twpz-faint)}
 .twpz-legend{display:flex;align-items:center;gap:8px;padding:4px 0 6px}
 .twpz-legend .twpz-beat{background:var(--twpz-dim)}
+.twpz-legend .twpz-ico{height:28px}
+.twpz-legend-gap{flex:none;width:12px}
 .twpz-legend-t{font-size:12.5px;color:var(--twpz-dim);margin-right:8px}
 
 /* =================== stars =================== */
@@ -186,6 +273,9 @@
 .twpz-sum-row{display:flex;align-items:center;gap:10px}
 .twpz-sum-row .twpz-lm{width:64px;height:64px;color:var(--twpz-ink)}
 .twpz-sum-arr{font-size:20px;color:var(--twpz-faint)}
+.twpz-sum-arr .twpz-ico{height:22px}
+.twpz-sum-exit{color:var(--twpz-ink)}
+.twpz-sum-exit .twpz-ico{height:44px;stroke-width:1.5}
 .twpz-sum-q{font-family:var(--twpz-title-font);font-size:19px;color:var(--twpz-ink)}
 .twpz-track{display:flex;gap:6px}
 .twpz-step{position:relative;flex:1 1 0;aspect-ratio:1;max-height:44px;border-radius:9px;border:1px dashed var(--twpz-line);padding:6px;color:var(--twpz-ink);

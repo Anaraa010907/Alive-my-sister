@@ -11,7 +11,7 @@ Load order: `tw.js` → `config.js` → `net.js` → … → `game.js`. net.js o
 | `await join(code)` | Trims + uppercases. Rejects `Error('notfound')` (no host), `'full'` (2 already), `'offline'` (CDN/socket blocked, ~6 s), `'cancelled'` (leave() or a new create/join during the attempt). Resolves once the host has admitted this client. |
 | `leave()` | Untrack, unsubscribe, remove channel. Idempotent. Emits `status {state:'idle'}` only if it was in a room; no local `peer` event. |
 | `send(msg)` | Plain JSON to the other player only (never echoed). Returns `false` if not in a room. |
-| `on/off('message'|'peer'|'status', fn)` | `message`: the msg object. `peer`: `{present, info}` on the other player's join / leave / info change. `status`: `{state, detail, …}`. |
+| `on/off('message'|'peer'|'status', fn)` | `message`: `fn(msg, senderId)` — the msg object and the sender's presence id (`peer().id` of the current partner). `peer`: `{present, info}` on the other player's join / leave / info change. `status`: `{state, detail, …}`. |
 | `setInfo(obj)` | Merged into my presence payload `{id, host, joinedAt, ...info}` (host also publishes `guest`); re-published within 30 ms. Call any time (before create/join too). |
 | `peer()` | Other player's payload or `null`. |
 | `code`, `isHost`, `connected` | Read-only. `connected` = in a room and the channel is subscribed (false while reconnecting). |
@@ -35,8 +35,8 @@ Edit the two lines in `js/config.js`: `supabaseUrl` (Project URL) and `supabaseK
 
 ## Limits (check the Supabase project's Realtime usage page)
 - 2 players per room; codes are 24⁴ ≈ 330 k.
-- Supabase counts a broadcast as 1 (send) + 1 per receiver. The engine sends `st` at ~10 Hz per moving player, so a room with both players moving costs ~40 counted messages/s (standing still ≈ 2–4/s thanks to the keepalive rule).
-- Free plan: 100 messages/s, 200 concurrent connections, 20 presence messages/s, 256 KB per broadcast, 2 M messages/month — i.e. only ~2 rooms moving at the same time and roughly 14 hours of both-moving play per month, **shared with the other game on this project**. Pro: 500 msg/s, 5 M/month included. If this gets tight: lower the engine's `st` rate (e.g. 6 Hz) or move to its own project.
+- Supabase counts a broadcast as 1 (send) + 1 per receiver. The engine sends `st` at ~5 Hz per moving player, so a room with both players moving costs ~20 counted messages/s (standing still ≈ 2–4/s thanks to the keepalive rule).
+- Free plan: 100 messages/s, 200 concurrent connections, 20 presence messages/s, 256 KB per broadcast, 2 M messages/month — i.e. only ~5 rooms moving at the same time and roughly 28 hours of both-moving play per month, **shared with the other game on this project**. Pro: 500 msg/s, 5 M/month included. If this gets tight: lower the engine's `st` rate (e.g. 6 Hz) or move to its own project.
 - Payloads should stay small (current messages < 0.5 KB).
 
 ## Tests

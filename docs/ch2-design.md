@@ -1,5 +1,8 @@
 # 2-р бүлэг «Чонын хөндий» — түвшний дизайн
 
+> **Phase 1 (2026-12):** the шулам moved to chapter 3. Sections B «Шуламын тавцан» and G «Модон саравч» are plain platforming until the chapter 2 redesign; S1–S3 below are kept for reference only.
+
+
 Файл: `js/levels/ch2.js`. Сэдэв: **НУУГД, УРХАЙД, ЯРЬ.** Нэг нь харж хэлнэ, нөгөө нь хийнэ (Operation: Tango).
 Урт 4100, эхлэл x 100 (хоёулаа), гарц `exit:{x:3950, kind:'pass'}` (хоёулаа ±45 дотор газар дээр зогсоход дуусна). `ambience:'valley'`.
 Ах = 0-р ертөнц (амьд), Дүү = 1-р ертөнц (үхэгсдийн). Бүх x нь **дүрийн зүүн ирмэг** (`c.x`); «төв» гэвэл `x + w/2` (ах w 14, дүү w 12).

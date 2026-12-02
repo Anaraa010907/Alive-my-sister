@@ -36,13 +36,23 @@ canvas{position:fixed;left:0;top:0;display:block}
 #twintro .skip.on,#twintro .skip:hover,#twintro .skip:focus-visible{opacity:1}
 #twpz{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);touch-action:manipulation}
 #twpz.open{display:flex}
-#twpz .f{width:min(820px,96vw);height:min(370px,94vh);background:#0d0c0b;border:1px solid rgba(255,255,255,.14);border-radius:14px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden}
-#twpz .h{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 18px;border-bottom:1px solid rgba(255,255,255,.08);color:#efe9dc;min-height:48px;box-sizing:border-box}
+#twpz>.f{width:min(820px,96vw);height:min(370px,94vh);background:#0d0c0b;border:1px solid rgba(255,255,255,.14);border-radius:14px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden}
+#twpz>.f>.h{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 18px;border-bottom:1px solid rgba(255,255,255,.08);color:#efe9dc;min-height:48px;box-sizing:border-box}
 #twpz .ti{font-family:Georgia,"Times New Roman",serif;font-size:19px;letter-spacing:.04em}
 #twpz .su{flex:1;font-size:13px;opacity:.6}
-#twpz .x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:transparent;color:#ddd;font-size:17px;cursor:pointer}
-#twpz .b{flex:1;min-height:0;position:relative;overflow:hidden;color:#efe9dc;user-select:none;-webkit-user-select:none}
+#twpz>.f>.h>.x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:transparent;color:#ddd;font-size:17px;cursor:pointer}
+#twpz>.f>.b{flex:1;min-height:0;position:relative;overflow:hidden;color:#efe9dc;user-select:none;-webkit-user-select:none}
 #twpz .twpz-fallback{margin-top:16px;min-height:44px;padding:0 22px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-size:15px}
+/* Phase 1, wordless while playing: ui.js marks #twpz[data-twui]; the engine's title / subtitle stay as the dialog's
+   accessible name but are hidden; the header shows the kind glyph + a role pictogram (see → speak / hear → tap) */
+#twpz[data-twui] .ti,#twpz[data-twui] .su{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+#twpz .twpz-hico{display:flex;align-items:center;gap:14px;min-width:0;color:#efe9dc}
+#twpz .twpz-hico .twpz-ico{height:28px}
+#twpz .twpz-hico-kind{padding-right:14px;border-right:1px solid rgba(255,255,255,.12);opacity:.8}
+#twpz .twpz-hico-kind .twpz-ico{height:30px}
+#twpz .twpz-hico .twpz-ico--see,#twpz .twpz-hico .twpz-ico--speak{color:#e0484e}
+#twpz .twpz-hico .twpz-ico--hear{color:#7fa7e6}
+#twpz>.f>.h>.x{margin-left:auto;flex:none}
 </style>
 <link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/puzzles.css">
@@ -61,6 +71,10 @@ canvas{position:fixed;left:0;top:0;display:block}
 <script src="js/tw.js"></script>
 <script src="js/config.js"></script>
 <script src="js/net.js"></script>
+<script src="js/parts.js"></script>
+<script src="js/save.js"></script>
+<script src="js/hints.js"></script>
+<script src="js/debug.js"></script>
 <script src="js/audio-ext.js"></script>
 <script src="js/art-enemies.js"></script>
 <script src="js/enemies.js"></script>
@@ -68,6 +82,7 @@ canvas{position:fixed;left:0;top:0;display:block}
 <script src="js/puzzles-b.js"></script>
 <script src="js/levels/ch1.js"></script>
 <script src="js/levels/ch2.js"></script>
+<script src="js/levels/test/chT.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/intro.js"></script>
 <script src="js/ui.js"></script>

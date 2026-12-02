@@ -3,6 +3,20 @@
 const TW=window.TW;
 const H=TW.H,G=TW.G,DEATH_Y=TW.DEATH_Y,STEP=1/60,VB=G+32;
 const PROTOTYPE_UNLOCK_ALL=true;
+// Engine tuning (Phase 1). One place for the magic numbers of parts, hints, no-death, net flow.
+const CFG={
+  fade:0.6,                          // part transition: fade out, then fade in (s); white into a memory part, black otherwise
+  exitR:45,                          // default exit radius around exit.x (u)
+  interactCd:0.3,                    // local interact cooldown after a lever / puzzle / clue (s)
+  pull:{hold:0.35,dur:1.5,lift:46,ring:20},   // no-death pull-back: pause, travel to the checkpoint, arc height, ring radius (≤3 s total)
+  net:{st:0.2,readyTimeout:5,readyResend:1,syncAfter:6,seqJump:2000},   // own state rate (s) · host waits ≤5 s for the guest's ready ·
+                                     // a waiting guest resends ready every 1 s and asks for a sync every 6 s · max plausible seq gap
+  hint:{t2:[30,60],t3:[75,120],f2:2,f3:4,legacy:{swap:5,ring:12}},   // hint ladder [easy, normal] s, fail counts; stages without ①② data keep the old 5 s ⇅ / 12 s ring
+  diffs:['easy','normal'],defaultDiff:'normal'
+};
+TW.CFG=CFG;
+const DEBUG_URL=(()=>{try{return /[?&]debug=1(?:[&#]|$)/.test(location.search);}catch(e){return false;}})();
+const PARTSYS=TW.partsys||null,HINTS=TW.hints||null;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const ease=t=>t*t*(3-2*t);
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -11,14 +25,26 @@ const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const errOnce={};function logErr(k,e){if(!errOnce[k]){errOnce[k]=1;console.error('['+k+']',e);}}
 
 // ================= chapter loading =================
-let CH=null,LV=null,DEC=null;
+// CHAP = chapter definition (id, num, title, parts). CH = the level of the current part: the chapter itself for a
+// legacy chapter, else the part merged with the chapter's id/num/title (so CH.id is always the chapter id).
+let CHAP=null,PARTS=[null],CH=null,LV=null,DEC=null;
+// both data formats: legacy numbers (x) / {x,y,w,h} and the §6 part format [x,h] / ground [x0,x1,h] / {x,w,top,th}
+const ptX=p=>Array.isArray(p)?+p[0]:+p,ptH=p=>Array.isArray(p)?(+p[1]||0):0;
+function normBlock(b){
+  if(b.y!=null||b.top==null)return b;
+  const th=b.th!=null?b.th:b.top;
+  return Object.assign({},b,{y:G-b.top,h:th});
+}
 function loadChapter(def){
   CH=def;
   const worlds=[0,1].map(w=>{const d=(def.worlds&&def.worlds[w])||{};
-    const ground=(d.ground||[]).map(g=>[g[0],g[1]]).sort((a,b)=>a[0]-b[0]);
+    const ground=(d.ground||[]).map(g=>[g[0],g[1],+g[2]||0]).sort((a,b)=>a[0]-b[0]);
     const gaps=[];for(let i=0;i<ground.length-1;i++)if(ground[i+1][0]>ground[i][1])gaps.push([ground[i][1],ground[i+1][0]]);
-    return{ground,gaps,blocks:d.blocks||[],water:d.water||[],grass:d.grass||[],bones:d.bones||[],ice:d.ice||[],decor:d.decor||[],dark:d.dark||[]};});
-  LV={width:def.width||3300,worlds};
+    return{ground,gaps,blocks:(d.blocks||[]).map(normBlock),water:d.water||[],grass:d.grass||[],bones:d.bones||[],ice:d.ice||[],decor:d.decor||[],dark:d.dark||[]};});
+  const st=def.start||[100,100],cps=(def.checkpoints||[[],[]]);
+  LV={width:def.width||3300,worlds,deathY:def.deathY||DEATH_Y,
+    start:[0,1].map(i=>[ptX(st[i]!=null?st[i]:100),ptH(st[i])]),
+    cps:[0,1].map(i=>(cps[i]||[]).map(p=>[ptX(p),ptH(p)]).sort((a,b)=>a[0]-b[0]))};
   // decor
   const keep=[];
   for(const o of def.objects||[]){if(o.x0!=null)keep.push([o.x0-30,o.x1+30]);else if(o.x!=null)keep.push([o.x-40,o.x+60]);}
@@ -45,23 +71,30 @@ function loadChapter(def){
 
 // ================= state =================
 let S;
-function mkChar(i,x){const P=i===0?TW.PHYS.brother:TW.PHYS.sister;return{i,w:P.w,h:P.h,x,y:G-P.h,vx:0,vy:0,onGround:true,face:1,walk:0,stepPh:0,cp:x,dying:0,spawn:0,coyote:0,jumpBuf:0,
-  gravity:P.gravity,jumpV:P.jumpV,speed:P.speed,pushing:false,look:0,lookT:0,reach:0,callCd:0,pushSnd:0,snap:false,hidden:false,stillT:0,inGrass:false};}
+function mkChar(i,x,h){h=h||0;const P=i===0?TW.PHYS.brother:TW.PHYS.sister;return{i,w:P.w,h:P.h,x,y:G-h-P.h,vx:0,vy:0,onGround:true,face:1,walk:0,stepPh:0,cp:x,cpH:h,cpi:-1,dying:0,spawn:0,coyote:0,jumpBuf:0,
+  gravity:P.gravity,jumpV:P.jumpV,speed:P.speed,pushing:false,look:0,lookT:0,reach:0,callCd:0,pushSnd:0,snap:false,hidden:false,stillT:0,inGrass:false,pull:null,actCd:0};}
 function makeObj(d){
   const o=Object.assign({},d,{def:d,on:false,p:0,held:false,a:0});
   if(o.type==='crate'){const P=TW.PHYS.crate;Object.assign(o,{w:P.w,h:P.h,y:G-P.h,vy:0,onGround:true,home:d.x,respawn:0,fade:1});}
-  if(o.type==='lever'&&o.y==null)o.y=G;
+  if(o.type==='lever'&&o.y==null)o.y=G-(+d.h||0);    // §6: h = height above the ground line
   if(o.type==='puzzle')o.cool=0;
   return o;
 }
 function makeState(){
-  const st=CH.start||[100,100];
+  const st=LV.start;
   const s={t:0,time:0,mode:'title',active:0,deaths:0,paused:false,
-    chars:[mkChar(0,st[0]),mkChar(1,st[1])],obj:{},objList:[],enemies:[],
+    chars:[mkChar(0,st[0][0],st[0][1]),mkChar(1,st[1][0],st[1][1])],obj:Object.create(null),objList:[],enemies:[],
     ripples:[],parts:[],amb:[[],[]],cams:[0,0],stage:0,stageT:0,noises:[],
     ending:null,introCall:false,flash:[0,0],swf:[0,0],glow:0,white:0,musicOn:{},
-    seed:1,netMode:'solo',role:null,pz:null,netAcc:0,pzData:{}};
+    seed:1,netMode:'solo',role:null,pz:null,netAcc:0,pzData:{},
+    // Phase 1: parts, difficulty, no-death, hints, transitions
+    chapter:CHAP?CHAP.id:CH.id,partIndex:0,partId:CH.partId||CH.id,nParts:1,memory:!!CH.memory,noDeath:!!CH.noDeath,
+    chSeed:1,difficulty:CFG.defaultDiff,easy:false,pulls:0,fails:0,hint:null,hints:Object.create(null),fade:null,trans:null,wait:null,netDup:0,
+    whole:true,heldBy:Object.create(null)};
+  s.D=(easy,normal)=>s.difficulty==='easy'?easy:normal;
   for(const d of CH.objects||[]){const o=makeObj(d);s.objList.push(o);if(o.id)s.obj[o.id]=o;}
+  // whose phone decides a plate's held state online (the plate's world): the plate itself and every target of it
+  for(const o of s.objList)if(o.type==='plate'){if(o.id)s.heldBy[o.id]=o.world;for(const id of [].concat(o.target||[]))s.heldBy[id]=o.world;}
   return s;
 }
 function spawnEnemy(def){
@@ -83,7 +116,7 @@ const SOLIDS={
 };
 function solidsFor(w,noCrate){
   const out=[],W=LV.worlds[w];
-  for(const g of W.ground)out.push({x:g[0],y:G,w:g[1]-g[0],h:300});
+  for(const g of W.ground)out.push({x:g[0],y:G-g[2],w:g[1]-g[0],h:300+g[2]});
   for(const b of W.blocks)out.push({x:b.x,y:b.y,w:b.w,h:b.h});
   for(const o of S.objList){
     if(o.type==='crate'){if(o.respawn>0)continue;if(w===0&&noCrate)continue;out.push({x:o.x,y:o.y,w:o.w,h:o.h,crate:w===0?o:null});continue;}
@@ -98,11 +131,16 @@ const inZone=(x,zs)=>zs.some(z=>x>=z.x0&&x<=z.x1);
 
 // ================= characters =================
 const IDLE={};
+// the world a character stands in: its own, or the living world in a memory part (both characters in world 0)
+const worldOf=c=>S.memory?0:c.i;
+function charsIn(w){return S.memory?(w===0?S.chars:[]):[S.chars[w]];}
 function updateChar(c,dt,inp){
+  if(c.pull){updatePull(c,dt);return;}
   if(c.dying>0){c.dying-=dt;if(c.dying<=0)respawn(c);return;}
   if(c.spawn>0)c.spawn=Math.max(0,c.spawn-dt*2.2);
   if(c.lookT>0){c.lookT-=dt;if(c.lookT<=0)c.look=0;}
   if(c.callCd>0)c.callCd-=dt;
+  if(c.actCd>0)c.actCd-=dt;
   const dir=(inp.right?1:0)-(inp.left?1:0),acc=c.onGround?1100:750,want=dir*c.speed;
   if(c.vx<want)c.vx=Math.min(want,c.vx+acc*dt);else if(c.vx>want)c.vx=Math.max(want,c.vx-acc*dt);
   if(dir)c.face=dir;
@@ -110,7 +148,7 @@ function updateChar(c,dt,inp){
   c.jumpBuf=inp.jumpPressed?0.13:Math.max(0,c.jumpBuf-dt);
   if(c.jumpBuf>0&&c.coyote>0){c.vy=-c.jumpV;c.jumpBuf=0;c.coyote=0;sfx('jump',0.9);}
   c.vy=Math.min(c.vy+c.gravity*dt,520);
-  const wasG=c.onGround,vyB=c.vy,sol=solidsFor(c.i);prefilter(c,sol);
+  const wasG=c.onGround,vyB=c.vy,wc=worldOf(c),sol=solidsFor(wc);prefilter(c,sol);
   let dx=c.vx*dt;c.pushing=false;
   if(c.i===0&&dx&&c.onGround){
     for(const cr of crates()){
@@ -125,41 +163,63 @@ function updateChar(c,dt,inp){
     }
   }
   moveX(c,dx,sol);moveY(c,c.vy*dt,sol);
-  const cx=c.x+c.w/2,W=LV.worlds[c.i];
+  const cx=c.x+c.w/2,W=LV.worlds[wc];
   const onBones=c.onGround&&inZone(cx,W.bones);
   if(c.onGround&&!wasG&&vyB>260){
     sfx('land',0.8);
-    if(c.i===1&&vyB>300){S.noises.push({world:1,x:cx,y:c.y+c.h,r:onBones?200:110,src:'land'});if(onBones)sfxAt('bones',1,cx);}
+    if(c.i===1&&vyB>300){S.noises.push({world:wc,x:cx,y:c.y+c.h,r:onBones?200:110,src:'land'});if(onBones)sfxAt('bones',wc,cx);}
   }
   c.walk+=Math.abs(c.vx)*dt*(c.i?0.21:0.17);
   const ph=Math.floor(c.walk/Math.PI);
   if(ph!==c.stepPh){c.stepPh=ph;
     if(c.onGround&&Math.abs(c.vx)>20){
-      if(onBones){S.noises.push({world:c.i,x:cx,y:c.y+c.h,r:170,src:'bones'});sfxAt('bones',c.i,cx);}
-      else if(c.inGrass&&ph%2===0)sfxAt('grassRustle',c.i,cx,0.5);
+      if(onBones){S.noises.push({world:wc,x:cx,y:c.y+c.h,r:170,src:'bones'});sfxAt('bones',wc,cx);}
+      else if(c.inGrass&&ph%2===0)sfxAt('grassRustle',wc,cx,0.5);
     }}
   // hiding
   c.inGrass=inZone(cx,W.grass);
   c.stillT=(c.onGround&&Math.abs(c.vx)<15)?c.stillT+dt:0;
   const hid=c.inGrass&&c.onGround&&c.stillT>=0.25;
-  if(hid&&!c.hidden)sfxAt('grassRustle',c.i,cx,0.4);
+  if(hid&&!c.hidden)sfxAt('grassRustle',wc,cx,0.4);
   c.hidden=hid;
-  if(c.onGround)for(const cp of (CH.checkpoints&&CH.checkpoints[c.i])||[])if(c.x>=cp&&cp>c.cp)c.cp=cp;
+  if(c.onGround){const L=LV.cps[c.i];for(let k=0;k<L.length;k++){const p=L[k];if(c.x>=p[0]&&p[0]>c.cp){c.cp=p[0];c.cpH=p[1];c.cpi=k;}}}
   if(inZone(cx,W.water)&&c.y+c.h>G+19){die(c,'water');return;}
-  if(c.y>DEATH_Y)die(c,'fall');
+  if(c.y>LV.deathY)die(c,'fall');
 }
 function die(c,why){
-  if(c.dying>0||S.mode!=='play')return;c.dying=0.95;c.vx=0;c.vy=0;c.hidden=false;S.deaths++;S.flash[c.i]=1;
+  if(c.dying>0||c.pull||S.mode!=='play')return;
+  if(S.noDeath){pullBack(c,why);return;}
+  const wc=worldOf(c);
+  c.dying=0.95;c.vx=0;c.vy=0;c.hidden=false;S.deaths++;S.flash[wc]=1;
   const cx=c.x+c.w/2,cy=c.y+c.h/2;
-  for(let k=0;k<26;k++)S.parts.push({w:c.i,x:cx+(Math.random()-0.5)*c.w,y:cy+(Math.random()-0.5)*c.h,vx:(Math.random()-0.5)*90,vy:-Math.random()*90-10,life:0.8+Math.random()*0.7,max:1.5,s:1+Math.random()*2,c:c.i?'#eef0f3':'#0a0908',g:why==='water'?280:120});
+  for(let k=0;k<26;k++)S.parts.push({w:wc,x:cx+(Math.random()-0.5)*c.w,y:cy+(Math.random()-0.5)*c.h,vx:(Math.random()-0.5)*90,vy:-Math.random()*90-10,life:0.8+Math.random()*0.7,max:1.5,s:1+Math.random()*2,c:c.i?'#eef0f3':'#0a0908',g:why==='water'?280:120});
   if(why==='water'){splash(cx,G+16);sfx('splash');}
   sfx('death');TW.emit('death',{who:c.i,why});
-  if(S.netMode==='online'&&c.i===S.role)netSend({t:'death',who:c.i});
+  if(S.netMode==='online'&&c.i===S.role)netEv({t:'death',who:c.i});
   if(S.pz&&S.pz.who===c.i)closePuzzle();
+  addFail('death:'+why,false);
 }
-function respawn(c){
-  c.x=c.cp;c.y=G-c.h;c.vx=0;c.vy=0;c.dying=0;c.spawn=1;c.onGround=true;c.face=1;c.snap=true;c.stillT=0;c.hidden=false;
-  S.enemies=S.enemies.map(e=>e.world===c.i?spawnEnemy(e.def):e);
+// No-death mode (part/chapter noDeath:true): the partner's ring pulls the character back to the last checkpoint.
+// No dissolve, no death sound; counted as a fail for the hint ladder (S.pulls, not S.deaths).
+function pullBack(c,why){
+  const cx=c.x+c.w/2;
+  c.pull={t:0,x0:c.x,y0:c.y,why};c.vx=0;c.vy=0;c.hidden=false;c.pushing=false;S.pulls++;
+  if(why==='water'){splash(cx,G+16);sfx('splash',0.7);}
+  sfx(c.i?'callB':'callS',0.6);
+  TW.emit('pull',{who:c.i,why});
+  if(S.netMode==='online'&&c.i===S.role)netEv({t:'death',who:c.i,pull:1});
+  if(S.pz&&S.pz.who===c.i)closePuzzle();
+  addFail('pull:'+why,false);
+}
+function updatePull(c,dt){
+  const P=CFG.pull,p=c.pull;p.t+=dt;
+  const e=ease(clamp((p.t-P.hold)/P.dur,0,1)),tx=c.cp,ty=G-(c.cpH||0)-c.h;
+  c.x=p.x0+(tx-p.x0)*e;c.y=p.y0+(ty-p.y0)*e-Math.sin(Math.PI*e)*P.lift;c.onGround=false;
+  if(p.t>=P.hold+P.dur){c.pull=null;respawn(c,true);}
+}
+function respawn(c,soft){
+  c.x=c.cp;c.y=G-(c.cpH||0)-c.h;c.vx=0;c.vy=0;c.dying=0;c.spawn=soft?0:1;c.onGround=true;c.face=1;c.snap=!soft;c.stillT=0;c.hidden=false;
+  const wc=worldOf(c);S.enemies=S.enemies.map(e=>e.world===wc?spawnEnemy(e.def):e);
 }
 function splash(x,y){for(let k=0;k<20;k++)S.parts.push({w:0,x:x+(Math.random()-0.5)*14,y,vx:(Math.random()-0.5)*110,vy:-60-Math.random()*120,life:0.5+Math.random()*0.4,max:0.9,s:1+Math.random()*1.5,c:'rgba(215,203,175,0.85)',g:420});}
 
@@ -173,6 +233,7 @@ function objCenter(o){
 }
 function pullLever(l){
   l.on=true;sfx('lever');sfx('rumble');
+  netObj(l);
   triggerTargets(l);
   S.ripples.push({w:l.world,x:l.x,y:l.y-10,t:0,c:'208,52,58'});
 }
@@ -182,11 +243,14 @@ function updateObjects(dt){
     if(o.type==='lever'&&o.on&&o.p<1)o.p=Math.min(1,o.p+dt*4);
     if(o.type==='plate'){
       if(S.netMode==='online'&&o.world!==S.role)continue;
-      const c=S.chars[o.world],cc=c.x+c.w/2;
-      let pr=c.dying<=0&&c.onGround&&cc>=o.x0&&cc<=o.x1&&Math.abs(c.y+c.h-G)<1.5;
+      let pr=false;
+      for(const c of charsIn(o.world)){const cc=c.x+c.w/2;if(c.dying<=0&&!c.pull&&!c.pullFx&&c.onGround&&cc>=o.x0&&cc<=o.x1&&Math.abs(c.y+c.h-G)<1.5)pr=true;}
       if(o.world===0)for(const cr of crates()){const k=cr.x+cr.w/2;if(cr.respawn<=0&&k>=o.x0&&k<=o.x1&&Math.abs(cr.y+cr.h-G)<1.5)pr=true;}
       if(pr&&!o.held){sfx('ghost');for(const t of targetsOf(o)){const cn=objCenter(t);S.ripples.push({w:t.world,x:cn.x,y:cn.y,t:0,c:'200,215,245',big:true});}}
-      if(pr!==o.held&&S.netMode==='online')for(const t of targetsOf(o))if(t.world!==S.role)netSend({t:'held',id:t.id,v:pr});
+      if(pr!==o.held&&S.netMode==='online'){
+        for(const t of targetsOf(o))if(t.world!==S.role||S.memory)netEv({t:'held',id:t.id,v:pr});
+        if(S.memory&&o.id)netEv({t:'held',id:o.id,v:pr});   // memory: the partner sees this plate too
+      }
       o.held=pr;o.on=pr;for(const t of targetsOf(o)){t.held=pr;}
     }
     if(o.type==='ghostbridge'){o.a+=((o.held?1:0)-o.a)*Math.min(1,dt*(o.held?4:7));o.on=o.held;}
@@ -198,7 +262,7 @@ function updateObjects(dt){
       const sol=solidsFor(0,true);for(const k of crates())if(k!==o&&k.respawn<=0)sol.push({x:k.x,y:k.y,w:k.w,h:k.h});
       prefilter(o,sol);moveY(o,o.vy*dt,sol);
       const cx=o.x+o.w/2,wet=inZone(cx,LV.worlds[0].water)&&o.y+o.h>G+26;
-      if(o.y>DEATH_Y||wet){o.respawn=0.8;if(wet){splash(cx,G+16);sfx('splash');}}
+      if(o.y>LV.deathY||wet){o.respawn=0.8;if(wet){splash(cx,G+16);sfx('splash');}}
     }
   }
 }
@@ -213,8 +277,13 @@ function openPuzzle(o,mode,who){
   if(!pzRoot||S.pz)return;
   const p=mode==='clue'?S.obj[o.puzzle]:o;if(!p)return;
   const PZK=TW.puzzles&&TW.puzzles[p.kind],data=pzData(p),body=pzRoot.querySelector('.b');
-  pzRoot.querySelector('.ti').textContent=(PZK&&PZK.title)||'Оньсого';
-  pzRoot.querySelector('.su').textContent=mode==='clue'?'Найздаа хэлж өг':(p.kind==='split'?'Тэмдгээ найздаа хэлээд, түүнийхийг оруул':'Найзаасаа асууж шийд');
+  // Wordless header (Phase 1): no visible text while playing. Names go to aria-labels; the UI stream draws icons
+  // from #twpz[data-kind][data-mode][data-split] (mode = 'clue' | 'solve').
+  const title=(PZK&&PZK.title)||'Оньсого',sub=mode==='clue'?'Найздаа хэлж өг':(p.kind==='split'?'Тэмдгээ найздаа хэлээд, түүнийхийг оруул':'Найзаасаа асууж шийд');
+  const ti=pzRoot.querySelector('.ti'),su=pzRoot.querySelector('.su');
+  ti.textContent='';su.textContent='';ti.setAttribute('aria-label',title);su.setAttribute('aria-label',sub);
+  pzRoot.setAttribute('aria-label',title+' — '+sub);
+  pzRoot.dataset.kind=p.kind||'';pzRoot.dataset.mode=mode;pzRoot.dataset.split=p.kind==='split'?'1':'0';
   body.innerHTML='';
   const z={obj:o,p,mode,who,cleanup:null,done:false};S.pz=z;
   for(const k in K)K[k]=false;for(const k in T)T[k]=false;for(const k in latch)latch[k]=false;
@@ -231,71 +300,217 @@ function openPuzzle(o,mode,who){
 }
 function finishPz(z,ok){
   if(!S||S.pz!==z||z.done||z.mode!=='solve')return;z.done=true;const o=z.p;
-  if(ok){o.on=true;sfx('ghost');triggerTargets(o);S.ripples.push({w:o.world,x:o.x,y:G-30,t:0,c:'150,190,255',big:true});}
-  else{o.cool=3;S.noises.push({world:o.world,x:o.x,y:G-10,r:320,src:'fail'});sfx('fail');S.flash[o.world]=0.6;}
+  if(ok){o.on=true;sfx('ghost');netObj(o);triggerTargets(o);S.ripples.push({w:o.world,x:o.x,y:G-30,t:0,c:'150,190,255',big:true});}
+  else{o.cool=3;S.noises.push({world:o.world,x:o.x,y:G-10,r:320,src:'fail'});sfx('fail');S.flash[o.world]=0.6;addFail('puzzle:'+o.id,true);}
   setTimeout(()=>{if(S&&S.pz===z)closePuzzle();},ok?700:450);
 }
 function closePuzzle(){
   const z=S&&S.pz;if(!z)return;S.pz=null;
+  for(const c of S.chars)c.actCd=0;   // the interact cooldown only guards one burst; a solo overlay froze the clock
   try{if(z.cleanup)z.cleanup();}catch(e){logErr('pz.cleanup',e);}
   if(pzRoot){pzRoot.classList.remove('open');pzRoot.querySelector('.b').innerHTML='';}
 }
 if(pzRoot)pzRoot.querySelector('.x').addEventListener('click',()=>closePuzzle());
 function triggerTargets(src){
+  const online=S.netMode==='online';
   for(const t of targetsOf(src)){
     t.on=true;const c=objCenter(t);S.ripples.push({w:t.world,x:c.x,y:c.y,t:0,c:'208,52,58',big:true});
-    if(S.netMode==='online'&&t.world!==S.role)netSend({t:'trig',id:t.id});
+    // online: every target is reported — an other-world target triggers there, a same-world one is recorded (sync)
+    if(online&&t.id)netEv(t.world!==S.role||S.memory?{t:'trig',id:t.id}:{t:'trig',id:t.id,src:1});
   }
 }
+// online: a lever / puzzle in my world turned on → the partner records it (reconnect sync; visible in memory parts)
+function netObj(o){if(S.netMode==='online'&&o.id)netEv({t:'trig',id:o.id,src:1});}
 function updatePuppet(c,dt){
   const r=c.remote;if(!r)return;
-  const k=Math.min(1,dt*8);c.x+=(r.x-c.x)*k;c.y+=(r.y-c.y)*k;c.vx=r.vx;c.face=r.face||1;c.onGround=!!r.onGround;c.dying=r.dying?0.5:0;
+  const k=Math.min(1,dt*8);c.x+=(r.x-c.x)*k;c.y+=(r.y-c.y)*k;c.vx=r.vx;c.face=r.face||1;c.onGround=!!r.onGround;c.dying=r.dying?0.5:0;c.pullFx=!!r.pull;
   c.walk+=Math.abs(c.vx)*dt*(c.i?0.21:0.17);
 }
-function netSend(m){try{if(TW.net&&TW.net.connected)TW.net.send(m);}catch(e){logErr('net.send',e);}}
+// ---- network (engine side; js/net.js only transports) ----
+// Every message except 'st' is an event stamped {seq, ep, pi, run}: seq = per-page counter, ep = per-page id,
+// pi = sender's part index, run = chapter run (bumped by start / restart, adopted from the host's start / sync).
+// Receivers accept messages only from the current partner (net.js sender id), drop seq ≤ last seen per sender
+// (state reset whenever a room is created / joined / left), drop in-part events sent in another part and part-flow
+// messages (part / ready / exit) of another run.
+const NET={ep:Math.random().toString(36).slice(2,8),seq:0,run:0,in:Object.create(null),ready:{},go:-1,syncPending:false,peer:{present:false,id:null}};
+const IN_PART={st:1,trig:1,held:1,call:1,death:1,fail:1,exit:1,state:1},RUN_MSG={part:1,ready:1,exit:1};
+const isHost=()=>!!(TW.net&&TW.net.isHost);
+const own=(o,k)=>o!=null&&(typeof k==='string'||typeof k==='number')&&Object.prototype.hasOwnProperty.call(o,k);
+const objById=id=>S&&own(S.obj,id)?S.obj[id]:null;   // network ids never reach the prototype ('__proto__', 'constructor')
+const HELD_TYPES={plate:1,ghostbridge:1};
+// in a room (also while net.js reconnects: it queues events in order and flushes them after the reconnect)
+function netSend(m){try{if(TW.net&&(TW.net.connected||TW.net.code))TW.net.send(m);}catch(e){logErr('net.send',e);}}
+function netEv(m){m.seq=++NET.seq;m.ep=NET.ep;m.pi=S?S.partIndex:0;m.run=NET.run;netSend(m);return m;}
+function netReset(){NET.in=Object.create(null);}
+function netDup(m,from){
+  if(m.seq==null||m.ep==null)return false;
+  const k=from||'?',r=NET.in[k],seq=+m.seq;
+  if(!isFinite(seq))return true;
+  if(!r||r.ep!==m.ep){NET.in[k]={ep:m.ep,seq};return false;}   // first message of this sender (or of a new page of it)
+  if(seq<=r.seq)return true;                                     // duplicate / older
+  if(seq>r.seq+CFG.net.seqJump)return true;                      // implausible jump (stray / forged): ignored, counter kept
+  r.seq=seq;return false;
+}
 function netTick(dt){
   if(S.netMode!=='online')return;
-  S.netAcc+=dt;if(S.netAcc<0.2)return;S.netAcc=0;
-  const c=S.chars[S.role],m={t:'st',x:+c.x.toFixed(1),y:+c.y.toFixed(1),vx:Math.round(c.vx),face:c.face,onGround:c.onGround,dying:c.dying>0};
+  S.netAcc+=dt;if(S.netAcc<CFG.net.st)return;S.netAcc=0;
+  const c=S.chars[S.role],m={t:'st',pi:S.partIndex,x:+c.x.toFixed(1),y:+c.y.toFixed(1),vx:Math.round(c.vx),face:c.face,onGround:c.onGround,dying:c.dying>0,cpi:c.cpi};
+  if(c.pull)m.pull=1;
   if(S.role===0)m.crates=crates().map(o=>[o.id,+o.x.toFixed(1),+o.y.toFixed(1),o.respawn>0?1:0]);
   const sh=S.enemies.filter(e=>e.seenBy==='other'&&e.alive);if(sh.length)m.sh=sh.map(e=>[e.type,+e.x.toFixed(1),+e.y.toFixed(1),e.w,e.h,e.face,e.state,+e.anim.toFixed(2)]);
   netSend(m);
 }
-function onNet(m){
-  if(!m||!m.t)return;
+function onNet(m,from){
+  if(!m||typeof m!=='object'||typeof m.t!=='string')return;
+  let peer=null;try{peer=TW.net&&TW.net.peer?TW.net.peer():null;}catch(e){}
+  if(peer&&peer.id&&from!==peer.id){NET.foreign=(NET.foreign|0)+1;return;}    // only the current partner
+  if(netDup(m,from)){if(S)S.netDup++;return;}
   if(m.t==='start'){startOnlineGuest(m);return;}
+  if(m.t==='sync'){if(!isHost())applySync(m);return;}
   if(!S||S.netMode!=='online')return;
+  if(IN_PART[m.t]&&m.pi!=null&&m.pi!==S.partIndex)return;
+  if(RUN_MSG[m.t]&&m.run!=null&&m.run!==NET.run)return;
   switch(m.t){
     case 'st':{const c=S.chars[1-S.role];c.remote=m;if(c.x===undefined||Math.abs(c.x-m.x)>200){c.x=m.x;c.y=m.y;}
-      if(S.role===1&&m.crates)for(const [id,x,y,rs] of m.crates){const o=S.obj[id];if(o){o.x=x;o.y=y;o.respawn=rs?0.5:0;o.fade=1;}}
-      S.ghosts=(m.sh||[]).map(a=>({type:a[0],x:a[1],y:a[2],w:a[3],h:a[4],face:a[5],state:a[6],anim:a[7],world:1-S.role,alive:true}));break;}
-    case 'trig':{const o=S.obj[m.id];if(o&&!o.on){o.on=true;if(o.world===S.role){const c=objCenter(o);S.ripples.push({w:o.world,x:c.x,y:c.y,t:0,c:'208,52,58',big:true});sfx('rumble',0.8);}}break;}
-    case 'held':{const o=S.obj[m.id];if(o)o.held=!!m.v;break;}
-    case 'call':{S.noises.push({world:S.role,x:m.x,y:m.y,r:260,src:'echo'});S.ripples.push({w:S.role,x:m.x,y:m.y,t:-0.1,c:S.role===0?'208,52,58':'150,190,255'});
-      sfxAt(S.role===0?'callS':'callB',S.role,m.x,0.7);const me=S.chars[S.role];if(me.dying<=0){me.lookT=1.4;me.look=S.role===0?-1:1;}break;}
-    case 'death':S.deaths++;break;
+      if(m.cpi!=null){const L=LV.cps[c.i],k=m.cpi|0;if(k>=0&&L[k]){c.cpi=k;c.cp=L[k][0];c.cpH=L[k][1];}}
+      if(S.role===1&&Array.isArray(m.crates))for(const a of m.crates){const o=Array.isArray(a)?objById(a[0]):null;if(o&&o.type==='crate'){o.x=+a[1];o.y=+a[2];o.respawn=a[3]?0.5:0;o.fade=1;}}
+      S.ghosts=(Array.isArray(m.sh)?m.sh:[]).map(a=>({type:a[0],x:a[1],y:a[2],w:a[3],h:a[4],face:a[5],state:a[6],anim:a[7],world:1-S.role,alive:true}));break;}
+    case 'trig':{const o=objById(m.id);if(o&&!o.on){o.on=true;if(o.world===viewW()){const c=m.src?{x:o.x||0,y:(o.y||G)-10}:objCenter(o);S.ripples.push({w:o.world,x:c.x,y:c.y,t:0,c:'208,52,58',big:!m.src});if(!m.src)sfx('rumble',0.8);}}break;}
+    case 'held':{const o=objById(m.id);if(o)o.held=!!m.v;break;}
+    case 'call':{const vw=viewW();S.noises.push({world:vw,x:+m.x,y:+m.y,r:260,src:'echo'});S.ripples.push({w:vw,x:+m.x,y:+m.y,t:-0.1,c:S.role===0?'208,52,58':'150,190,255'});
+      sfxAt(S.role===0?'callS':'callB',vw,+m.x,0.7);const me=S.chars[S.role];if(me.dying<=0){me.lookT=1.4;me.look=S.role===0?-1:1;}break;}
+    case 'death':if(m.pull)S.pulls++;else S.deaths++;addFail(m.pull?'pull':'death',false);break;
+    case 'fail':addFail(String(m.why||'net'),false);break;
     case 'exit':if(S.mode==='play')beginEnding();break;
-    case 'restart':startChapterInternal(CH.id,{mode:'online',role:S.role,seed:S.seed});break;
+    case 'part':onPartMsg(m);break;
+    case 'ready':onReady(m);break;
+    case 'syncReq':if(isHost())sendSync();break;
+    case 'state':if(isHost())applyState(m);break;
+    case 'diff':if(!isHost()){S.difficulty=normDiff(m.d);S.easy=S.difficulty==='easy';TW.emit('difficulty',S.difficulty);}break;
+    case 'restart':onRestartMsg(m);break;
     case 'pause':pauseGame(!!m.v,true);break;
     case 'menu':TW.emit('peerMenu',{});break;
   }
 }
+// guest: host decided the exit of the current part (run-checked in onNet)
+function onPartMsg(m){
+  if(isHost())return;
+  const i=m.i|0;if(i<0||i>=PARTS.length)return;
+  if(S.mode==='trans'&&S.trans.i===i)return;
+  if((S.mode==='wait'||S.mode==='play')&&S.partIndex===i)return;
+  if(S.mode==='title'||S.mode==='done'||S.mode==='ending')return;
+  beginTrans(i);S.trans.seed=m.seed;
+}
+function onReady(m){
+  const i=m.i|0;
+  if(isHost()){
+    NET.ready[i]=true;
+    if(S.mode==='play'&&S.partIndex===i)netEv({t:'ready',i});   // idempotent answer: the guest may have missed my ready
+  }else NET.go=i;
+}
+// what a restart keeps: the chapter clock and counters (and the hint ladders when it is the same part)
+function restartCarry(samePart){
+  if(!S||S.mode==='title'||S.mode==='done'||S.mode==='ending')return null;
+  const c={time:S.time,deaths:S.deaths,pulls:S.pulls,fails:S.fails,whole:S.whole};
+  if(samePart)c.hints=S.hints;
+  return c;
+}
+function onRestartMsg(m){
+  if(m.run!=null){const r=m.run|0;if(r<=NET.run)return;NET.run=r;}   // stale, or both restarted at once (same run)
+  const i=m.i|0;
+  startChapterInternal(CHAP.id,{mode:'online',role:S.role,seed:S.chSeed,part:i,difficulty:S.difficulty,carry:restartCarry(i===S.partIndex)});
+}
+// objects: levers / puzzles / gates / bridges only ever turn on (OR, p = max); plate state comes from the plate owner
+function mergeObjs(list,fromRole){
+  for(const a of Array.isArray(list)?list:[]){
+    if(!Array.isArray(a))continue;const o=objById(a[0]);if(!o||o.type==='crate')continue;
+    if(S.heldBy[o.id]===fromRole){o.held=!!a[3];if(HELD_TYPES[o.type])o.on=o.held;}
+    if(a[1]&&!HELD_TYPES[o.type]){o.on=true;o.p=Math.max(+o.p||0,clamp(+a[2]||0,0,1));}
+  }
+}
+// a lever / puzzle that is on always has its targets on (a sync can never leave a solved puzzle with its gate shut)
+function reconcileTargets(){
+  for(const o of S.objList)if(o.on&&(o.type==='lever'||o.type==='puzzle'))
+    for(const t of targetsOf(o))if(!t.on&&!HELD_TYPES[t.type])t.on=true;
+}
+const myWorldObj=o=>o.id&&o.type!=='crate'&&(S.memory||o.world===S.role);
+function ownObjs(){return S.objList.filter(o=>myWorldObj(o)&&(o.on||o.held)).map(o=>[o.id,o.on?1:0,+(+o.p||0).toFixed(2),o.held?1:0]);}
+// other-world targets of my levers / puzzles that are on (the partner may have missed the trig)
+function ownTargetsAcross(){
+  const out=[];
+  for(const o of S.objList)if(o.on&&(o.type==='lever'||o.type==='puzzle')&&myWorldObj(o))
+    for(const t of targetsOf(o))if(t.id&&(t.world!==S.role||S.memory)&&!HELD_TYPES[t.type])out.push(t.id);
+  return out;
+}
+// host → guest after a rejoin / on request / after the host's own reconnect: everything to continue the current part
+function sendSync(){
+  if(!S||S.netMode!=='online'||!isHost())return false;
+  if(myInfo.at==='lobby')return false;                         // host went back to the room (UI)
+  if(S.mode==='ending'||S.mode==='done'){netEv({t:'exit'});return false;}   // the guest missed the ending
+  if(S.mode==='trans'){NET.syncPending=true;return false;}      // sent once the next part is loaded
+  if(!(S.mode==='play'||S.mode==='wait'))return false;
+  TW.emit('sync',{sent:true,chapter:CHAP.id,part:S.partIndex});  // first: the host UI can resume before the state is taken
+  if(!S||S.netMode!=='online')return false;
+  const m={t:'sync',ch:CHAP.id,i:S.partIndex,seed:S.chSeed,pseed:S.seed,difficulty:S.difficulty,role:1-S.role,mode:S.mode,paused:!!S.paused,
+    objs:S.objList.filter(o=>o.id&&o.type!=='crate').map(o=>[o.id,o.on?1:0,+(+o.p||0).toFixed(2),o.held?1:0]),
+    crates:crates().map(o=>[o.id,+o.x.toFixed(1),+o.y.toFixed(1)]),
+    pz:S.objList.filter(o=>o.type==='puzzle'&&o.on).map(o=>o.id),
+    cp:S.chars.map(c=>[+(+c.cp).toFixed(1),c.cpH||0,c.cpi]),
+    time:+S.time.toFixed(1),deaths:S.deaths,pulls:S.pulls,fails:S.fails,whole:!!S.whole};
+  netEv(m);
+  return true;
+}
+function applySync(m){
+  if(typeof m.ch!=='string'||!own(TW.chapters,m.ch))return;
+  const role=m.role===0?0:1,i=m.i|0;
+  if(m.run!=null)NET.run=m.run|0;
+  const same=!!(S&&S.netMode==='online'&&CHAP&&CHAP.id===m.ch&&S.partIndex===i&&S.role===role&&(S.mode==='play'||S.mode==='wait'));
+  const fresh=!same;
+  if(fresh){
+    // a host still waiting for my ready → I wait too (released by its ready / a later sync); else play at once
+    startChapterInternal(m.ch,{mode:'online',role,seed:m.seed,part:i,difficulty:m.difficulty,hold:m.mode==='wait',
+      carry:{time:+m.time||0,deaths:m.deaths|0,pulls:m.pulls|0,fails:m.fails|0,whole:!!m.whole,introCall:true}});
+    if(!S||S.netMode!=='online'||!CHAP||CHAP.id!==m.ch)return;
+    if(m.pseed!=null)S.seed=m.pseed>>>0;
+    TW.emit('onlineStart',{chapter:m.ch,role,part:i,difficulty:S.difficulty,sync:true});
+  }
+  mergeObjs(m.objs,1-S.role);
+  for(const id of Array.isArray(m.pz)?m.pz:[]){const o=objById(id);if(o&&o.type==='puzzle')o.on=true;}
+  if(fresh&&S.role===0)for(const a of Array.isArray(m.crates)?m.crates:[]){   // I own the crates: take the partner's last view
+    const o=Array.isArray(a)?objById(a[0]):null;if(o&&o.type==='crate'&&isFinite(+a[1])&&isFinite(+a[2])){o.x=+a[1];o.y=+a[2];o.vy=0;o.respawn=0;o.fade=1;}}
+  const me=S.chars[S.role],cp=Array.isArray(m.cp)?m.cp[S.role]:null;
+  if(Array.isArray(cp)&&isFinite(+cp[0])&&(fresh||+cp[0]>me.cp)){me.cp=+cp[0];me.cpH=+cp[1]||0;me.cpi=cp[2]==null?-1:cp[2]|0;}
+  if(fresh&&Array.isArray(cp)){me.x=me.cp;me.y=G-me.cpH-me.h;me.vx=me.vy=0;me.onGround=true;me.snap=true;updateCams(0,true);}
+  reconcileTargets();
+  if(!fresh&&S.mode==='wait'&&S.wait&&S.wait.i===i&&m.mode==='play')partBegin();   // the host already plays this part
+  netEv({t:'state',objs:ownObjs(),tg:ownTargetsAcross()});   // my world is mine: the host merges it (never turns off)
+  netEv({t:'ready',i:S.partIndex});
+  if(m.paused!=null&&!!m.paused!==!!S.paused)pauseGame(!!m.paused,true);
+  TW.emit('sync',{sent:false,chapter:m.ch,part:S.partIndex,fresh});
+}
+// host: the guest's own world after a sync (its levers / puzzles / plates, and other-world targets of them)
+function applyState(m){
+  mergeObjs(m.objs,1-S.role);
+  for(const id of Array.isArray(m.tg)?m.tg:[]){const o=objById(id);if(o&&!o.on&&!HELD_TYPES[o.type]){o.on=true;
+    if(o.world===viewW()){const c=objCenter(o);S.ripples.push({w:o.world,x:c.x,y:c.y,t:0,c:'208,52,58',big:true});sfx('rumble',0.8);}}}
+  reconcileTargets();
+}
 function doAction(c){
-  if(c.dying>0)return;
-  const cx=c.x+c.w/2;
-  for(const l of S.objList)if(l.type==='lever'&&l.world===c.i&&!l.on&&Math.abs(cx-l.x)<16&&Math.abs(c.y+c.h-l.y)<6){pullLever(l);return;}
+  if(c.dying>0||c.pull||c.actCd>0)return;
+  const cx=c.x+c.w/2,wc=worldOf(c),cd=CFG.interactCd;
+  for(const l of S.objList)if(l.type==='lever'&&l.world===wc&&!l.on&&Math.abs(cx-l.x)<16&&Math.abs(c.y+c.h-l.y)<6){pullLever(l);c.actCd=cd;return;}
   if(c.onGround)for(const o of S.objList){
-    if(o.type==='puzzle'&&o.world===c.i&&!o.on&&Math.abs(cx-o.x)<24){if(o.cool<=0)openPuzzle(o,'solve',c.i);return;}
-    if(o.type==='clue'&&o.world===c.i&&Math.abs(cx-o.x)<26&&S.obj[o.puzzle]){openPuzzle(o,'clue',c.i);return;}
+    if(o.type==='puzzle'&&o.world===wc&&!o.on&&Math.abs(cx-o.x)<24){if(o.cool<=0){openPuzzle(o,'solve',c.i);c.actCd=cd;}return;}
+    if(o.type==='clue'&&o.world===wc&&Math.abs(cx-o.x)<26&&S.obj[o.puzzle]){openPuzzle(o,'clue',c.i);c.actCd=cd;return;}
   }
   if(c.callCd>0)return;c.callCd=0.7;callFrom(c);
 }
 function callFrom(c){
-  const cx=c.x+c.w/2,cy=c.y+c.h*0.45;
-  S.ripples.push({w:c.i,x:cx,y:cy,t:0,c:c.i?'232,236,244':'30,27,22'});
-  S.ripples.push({w:1-c.i,x:cx,y:cy,t:-0.15,c:c.i?'208,52,58':'150,190,255'});
-  S.noises.push({world:c.i,x:cx,y:cy,r:220,src:'call'});
-  if(S.netMode==='online'){netSend({t:'call',x:cx,y:cy});}else S.noises.push({world:1-c.i,x:cx,y:cy,r:260,src:'echo'});
+  const wc=worldOf(c),cx=c.x+c.w/2,cy=c.y+c.h*0.45;
+  S.ripples.push({w:wc,x:cx,y:cy,t:0,c:c.i?'232,236,244':'30,27,22'});
+  if(!S.memory)S.ripples.push({w:1-c.i,x:cx,y:cy,t:-0.15,c:c.i?'208,52,58':'150,190,255'});
+  S.noises.push({world:wc,x:cx,y:cy,r:220,src:'call'});
+  if(S.netMode==='online'){netEv({t:'call',x:cx,y:cy});}else if(!S.memory)S.noises.push({world:1-c.i,x:cx,y:cy,r:260,src:'echo'});
   sfx(c.i?'callS':'callB');
   const o=S.chars[1-c.i];
   if(o.dying<=0){o.lookT=1.4;o.look=c.i===0?1:-1;if(Math.abs(o.vx)<5)o.face=cx>=o.x+o.w/2?1:-1;}
@@ -324,13 +539,122 @@ function updateEnemies(dt){
 
 // ================= flow helpers =================
 function computeStage(){const st=CH.stages||[];for(let i=0;i<st.length;i++){let d=false;try{d=!!st[i].done(S);}catch(e){logErr('stage'+i,e);}if(!d)return i;}return st.length;}
-function hintTarget(){const s=(CH.stages||[])[S.stage];if(!s||!s.hint)return null;try{return s.hint(S);}catch(e){logErr('hint',e);return null;}}
-function updateStage(dt){const st=computeStage();if(st!==S.stage){S.stage=st;S.stageT=0;}else S.stageT+=dt;}
+const curStage=()=>(CH.stages||[])[S.stage]||null;
+function hintTarget(){const s=curStage();if(!s||!s.hint)return null;try{return s.hint(S);}catch(e){logErr('hint',e);return null;}}
+// ③ target (stage.ring, else the legacy stage.hint), regardless of the ladder level / visibility
+function ringTarget(){const s=curStage();if(!s)return null;if(HINTS)return HINTS.pos(s.ring||s.hint,S);return hintTarget();}
+function hintEv(){return{chapter:S.chapter,part:S.partIndex,stage:S.stage,id:S.hint?S.hint.id:null,level:S.hint?S.hint.level:0};}
+function setStage(st){
+  const L=CH.stages||[];
+  S.stage=st;S.stageT=0;S.hintFor=st;
+  // one ladder per stage index: a stage that comes back (done() went false again) keeps its time and fails;
+  // a restart of the same part carries S.hints over (game.restart / {t:'restart'})
+  S.hint=HINTS&&st<L.length?(S.hints[st]||(S.hints[st]=HINTS.init(L[st],st))):null;
+  if(S.hint)TW.emit('hint',hintEv());
+}
+function updateStage(dt){
+  const st=computeStage();
+  if(st!==S.stage||S.hintFor!==st)setStage(st);else S.stageT+=dt;
+  if(S.hint&&HINTS.step(S.hint,dt,S.difficulty))TW.emit('hint',hintEv());
+}
+// a fail for the hint ladder: death / pull-back, puzzle fail, TW.emit('fail', …), or the partner's fail (net)
+function addFail(why,send){
+  if(!S)return;S.fails++;
+  if(S.hint&&HINTS&&HINTS.fail(S.hint,S.difficulty))TW.emit('hint',hintEv());
+  if(send&&S.netMode==='online')netEv({t:'fail',why});
+  TW.emit('fail',{why,engine:true,stage:S.hint?S.hint.id:null});
+}
+// hint `level` target if it may be drawn in world w right now
+function hintAt(level,w){
+  // talk stages: teller / doer are worlds; in a memory part (everyone in world 0) they are the controlled character
+  const st=curStage();if(!st||!S.hint||!HINTS||!HINTS.visible(S.hint,level,S.memory?viewChar():w))return null;
+  const t=HINTS.pos(HINTS.targetField(st,level),S);
+  return t&&t.world===w?t:null;
+}
+function exitOk(c,X){
+  if(c.dying>0||c.pull||c.pullFx)return false;
+  const cx=c.x+c.w/2;
+  if(X.kind==='walk')return cx>=X.x-(X.r||0);
+  return c.onGround&&Math.abs(cx-X.x)<(X.r!=null?X.r:CFG.exitR);
+}
 function checkExit(){
-  if(!CH.exit)return;const X=CH.exit.x;
-  const ok=c=>c.dying<=0&&c.onGround&&Math.abs(c.x+c.w/2-X)<45;
-  if(S.netMode==='online'&&!(TW.net&&TW.net.isHost))return;
-  if(ok(S.chars[0])&&ok(S.chars[1])){if(S.netMode==='online')netSend({t:'exit'});beginEnding();}
+  const X=CH.exit;if(!X)return;
+  if(S.netMode==='online'&&!isHost())return;
+  if(!(exitOk(S.chars[0],X)&&exitOk(S.chars[1],X)))return;
+  if(S.partIndex<S.nParts-1){partExit();return;}
+  if(S.netMode==='online')netEv({t:'exit'});
+  beginEnding();
+}
+// ---- parts ----
+const partSeed=i=>PARTSYS?PARTSYS.seedFor(S.chSeed,PARTS[i]):S.chSeed;
+function partDefRaw(i){const id=PARTS[i];return id==null?CHAP:(PARTSYS?PARTSYS.get(id):null);}
+function carryOf(s){return{netMode:s.netMode,role:s.role,active:s.active,chSeed:s.chSeed,difficulty:s.difficulty,time:s.time,deaths:s.deaths,
+  pulls:s.pulls,fails:s.fails,whole:s.whole,introCall:s.introCall,musicOn:s.musicOn};}
+// build the level of part i and a fresh state carrying the chapter-level values
+function loadPart(i,carry){
+  const raw=partDefRaw(i)||CHAP;
+  let def=PARTSYS?PARTSYS.resolve(raw,carry.difficulty):raw;
+  if(PARTS[i]!=null)def=Object.assign({},def,{id:CHAP.id,num:CHAP.num,title:CHAP.title,endText:CHAP.endText,partId:PARTS[i],partIndex:i,
+    noDeath:def.noDeath!=null?!!def.noDeath:!!CHAP.noDeath,ambience:def.ambience||CHAP.ambience});
+  loadChapter(def);
+  S=makeState();
+  Object.assign(S,carry);
+  S.partIndex=i;S.nParts=PARTS.length;S.partId=PARTS[i]||CHAP.id;S.chapter=CHAP.id;
+  S.memory=!!CH.memory;S.noDeath=!!CH.noDeath;S.easy=S.difficulty==='easy';S.seed=partSeed(i);
+  if(S.netMode==='online')S.active=S.role;
+  spawnEnemies();
+  setStage(computeStage());
+  const want=CH.ambience;for(const k in S.musicOn)if(S.musicOn[k]&&k!==want)setMusic(k,false);if(want)setMusic(want,true);
+  updSwapBtn();updateCams(0,true);ambience();   // no layout(): a part change must not reallocate the canvas
+}
+// the part is playable: fire 'part', save the resume point
+function partBegin(){
+  S.mode='play';S.wait=null;S.trans=null;
+  saveResume();
+  TW.emit('part',{chapter:CHAP.id,index:S.partIndex,id:S.partId,memory:S.memory});
+}
+function partExit(){
+  const i=S.partIndex+1;
+  if(S.netMode==='online')netEv({t:'part',i,seed:partSeed(i)});
+  beginTrans(i);
+}
+function beginTrans(i){
+  if(S.pz)closePuzzle();
+  const nd=partDefRaw(i)||{};
+  S.mode='trans';S.trans={i,t:0,seed:null};
+  S.fade={a:S.fade?S.fade.a:0,dir:1,col:nd.memory?'244,242,238':'0,0,0'};
+  setHint(false);
+}
+function updateTrans(dt){
+  const T=S.trans;T.t+=dt;S.fade.a=Math.max(S.fade.a,clamp(T.t/CFG.fade,0,1));
+  for(const c of S.chars){if(S.netMode==='online'&&c.i!==S.role)updatePuppet(c,dt);else updateChar(c,dt,IDLE);}
+  updateObjects(dt);
+  if(T.t>=CFG.fade)finishTrans();
+}
+function finishTrans(){
+  const T=S.trans,col=S.fade.col;
+  loadPart(T.i,carryOf(S));
+  if(T.seed!=null&&S.netMode==='online')S.seed=T.seed>>>0;   // guest: the host's part seed wins
+  S.fade={a:1,dir:-1,col};
+  for(const k in K)K[k]=false;for(const k in latch)latch[k]=false;
+  if(S.netMode==='online'){
+    S.mode='wait';S.wait={i:T.i,t:0};
+    if(!isHost())netEv({t:'ready',i:T.i});
+    else if(NET.syncPending){NET.syncPending=false;sendSync();}   // a rejoin happened during the fade
+  }else partBegin();
+}
+// online: host starts when the guest is ready (≤ readyTimeout); guest starts on the host's ready.
+// No waiting forever: the guest resends its ready every readyResend s (the host answers any ready for the part it
+// plays) and asks for a sync every syncAfter s (a sync for this part in 'play' releases it).
+function updateWait(dt){
+  const W=S.wait;W.t+=dt;
+  if(isHost()){
+    if(NET.ready[W.i]||W.t>=CFG.net.readyTimeout){netEv({t:'ready',i:W.i});partBegin();}
+    return;
+  }
+  if(NET.go===W.i){partBegin();return;}
+  W.rs=(W.rs||0)+dt;if(W.rs>=CFG.net.readyResend){W.rs=0;netEv({t:'ready',i:W.i});}
+  W.sr=(W.sr||0)+dt;if(W.sr>=CFG.net.syncAfter){W.sr=0;netEv({t:'syncReq'});}
 }
 function beginEnding(){if(S.pz)closePuzzle();S.mode='ending';S.ending={t:0,kind:CH.exit.kind||'pass'};setHint(false);stopAllMusic();ambience();}
 function updateEnding(dt){
@@ -351,15 +675,18 @@ function updateEnding(dt){
 }
 function finishChapter(){
   S.ending.done=true;S.mode='done';
-  const order=chapterOrder(),i=order.indexOf(CH.id),next=i>=0&&i<order.length-1?order[i+1]:null;
+  const order=chapterOrder(),i=order.indexOf(CHAP.id),next=i>=0&&i<order.length-1?order[i+1]:null;
   const prog=loadProgress();
   if(next&&prog.unlocked.indexOf(next)<0)prog.unlocked.push(next);
-  const b=prog.best[CH.id];if(!b||S.time<b.time)prog.best[CH.id]={time:Math.round(S.time),deaths:S.deaths};
+  // «Шилдэг» only for a whole run: started at part 0 (resumes and restarts keep the clock running, see S.whole)
+  if(S.whole){const b=prog.best[CHAP.id];if(!b||S.time<b.time)prog.best[CHAP.id]={time:Math.round(S.time),deaths:S.deaths,pulls:S.pulls};}
+  const rk=resumeKey();if(prog[rk])delete prog[rk][CHAP.id];
   saveProgress(prog);
-  TW.emit('chapterEnd',{id:CH.id,num:CH.num,title:CH.title,endText:CH.endText||'',next,time:S.time,deaths:S.deaths});
+  const noDeath=!!(CHAP.noDeath||S.noDeath);
+  TW.emit('chapterEnd',{id:CHAP.id,num:CHAP.num,title:CHAP.title,endText:CHAP.endText||'',next,time:S.time,deaths:S.deaths,pulls:S.pulls,whole:!!S.whole,noDeath});
   if(!TW.ui)fallbackEnd(next);
 }
-function switchChar(){S.active^=1;S.swf[S.active]=1;sfx('switch');ambience();}
+function switchChar(){S.active^=1;S.swf[viewW()]=1;sfx('switch');ambience();}
 
 // ================= input =================
 const K={},T={},TST={},latch={};
@@ -376,7 +703,7 @@ function update(dt){
     const solo=S.netMode!=='online';
     if(!(solo&&S.pz)){
       S.time+=dt;
-      if(solo&&inp.switchPressed)switchChar();
+      if(solo&&inp.switchPressed&&CH.swap!==false)switchChar();
       for(const c of S.chars){
         if(!solo&&c.i!==S.role){updatePuppet(c,dt);continue;}
         updateChar(c,dt,c.i===S.active&&!S.pz?inp:IDLE);
@@ -385,8 +712,11 @@ function update(dt){
       updateObjects(dt);updateEnemies(dt);updateStage(dt);checkExit();netTick(dt);
       if(!S.introCall&&S.time>1.3&&(solo||S.role===1)){S.introCall=true;callFrom(S.chars[1]);}
     }
-  }else if(S.mode==='ending')updateEnding(dt);
+  }else if(S.mode==='trans')updateTrans(dt);
+  else if(S.mode==='wait')updateWait(dt);
+  else if(S.mode==='ending')updateEnding(dt);
   else if(S.mode==='title')for(const c of S.chars)updateChar(c,dt,IDLE);
+  if(S.fade&&S.fade.dir<0&&S.mode!=='wait'){S.fade.a-=dt/CFG.fade;if(S.fade.a<=0)S.fade=null;}
   if(!(S.mode==='play'&&S.netMode!=='online'&&S.pz))S.noises.length=0;
   updateFx(dt);updateCams(dt);
 }
@@ -406,8 +736,20 @@ function updateFx(dt){
     S.flash[w]=Math.max(0,S.flash[w]-dt*1.6);S.swf[w]=Math.max(0,S.swf[w]-dt*3);
   }
 }
-function camTarget(i){const c=S.chars[i],p=panels[i];return clamp(c.x+c.w/2-p.vw/2+c.face*Math.min(70,p.vw*0.15),-60,Math.max(-60,LV.width-p.vw));}
-function updateCams(dt,snap){for(let i=0;i<2;i++){const t=camTarget(i),c=S.chars[i];if(snap||c.snap){S.cams[i]=t;c.snap=false;}else S.cams[i]+=(t-S.cams[i])*Math.min(1,dt*3.2);}}
+function camTarget(i){
+  const p=panels[i],lim=x=>clamp(x,-60,Math.max(-60,LV.width-p.vw));
+  if(S.memory){   // memory part: one shared camera framing both (the controlled one if they are too far apart)
+    const a=S.chars[0],b=S.chars[1],ax=a.x+a.w/2,bx=b.x+b.w/2,me=S.chars[viewChar()];
+    return lim((Math.abs(ax-bx)<p.vw-120?(ax+bx)/2:me.x+me.w/2)-p.vw/2);
+  }
+  const c=S.chars[i];return lim(c.x+c.w/2-p.vw/2+c.face*Math.min(70,p.vw*0.15));
+}
+function updateCams(dt,snap){
+  const k=Math.min(1,dt*3.2);
+  if(S.memory){const t=camTarget(0),sn=snap||S.chars[0].snap||S.chars[1].snap;S.chars[0].snap=S.chars[1].snap=false;
+    S.cams[0]=sn?t:S.cams[0]+(t-S.cams[0])*k;S.cams[1]=S.cams[0];return;}
+  for(let i=0;i<2;i++){const t=camTarget(i),c=S.chars[i];if(snap||c.snap){S.cams[i]=t;c.snap=false;}else S.cams[i]+=(t-S.cams[i])*k;}
+}
 
 // ================= audio =================
 let AC=null,master,windG,droneG,echoIn,noiseBuf,muted=false,A=null;
@@ -459,7 +801,7 @@ function sfx(n,vol){
 function sfxAt(n,world,x,base){
   if(!S||!panels[world])return;
   const p=panels[world],d=Math.abs(x-(S.cams[world]+p.vw/2));
-  const v=clamp(1-d/650,0,1)*(world===S.active?1:0.6)*(base==null?1:base);
+  const v=clamp(1-d/650,0,1)*(world===viewW()?1:0.6)*(base==null?1:base);
   if(v>0.03)sfx(n,v);
 }
 function setMusic(name,on){
@@ -469,7 +811,7 @@ function setMusic(name,on){
 }
 function stopAllMusic(){if(!S)return;for(const k in S.musicOn)if(S.musicOn[k])setMusic(k,false);}
 function ambience(){
-  if(!AC)return;const t=AC.currentTime,dead=S.active===1,end=S.mode==='ending'||S.mode==='done';
+  if(!AC)return;const t=AC.currentTime,dead=viewW()===1,end=S.mode==='ending'||S.mode==='done';
   windG.gain.setTargetAtTime(end?0.03:dead?0.07:0.16,t,0.6);
   droneG.gain.setTargetAtTime(end?0.02:dead?0.07:0.03,t,0.6);
 }
@@ -482,13 +824,14 @@ let touchUI=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontou
 const safeB=()=>parseFloat(getComputedStyle(document.getElementById('probe')).paddingBottom)||0;
 function place(el,o){el.style.width=o.w+'px';el.style.height=o.h+'px';el.style.bottom=o.b+'px';
   if(o.l!=null){el.style.left=o.l+'px';el.style.right='auto';}else{el.style.right=o.r+'px';el.style.left='auto';}}
+function updSwapBtn(){bS.style.display=S&&(S.netMode==='online'||(CH&&CH.swap===false))?'none':'';}
 function layout(){
   VW=window.innerWidth;VH=window.innerHeight;DPR=Math.min(window.devicePixelRatio||1,2);
   const sb=safeB();
   ctrlH=0;GH=VH;
   cv.width=Math.round(VW*DPR);cv.height=Math.round(GH*DPR);cv.style.width=VW+'px';cv.style.height=GH+'px';
   panels=[0,1].map(()=>{const p={x:0,y:0,w:VW,h:GH};p.scale=Math.min(p.h/200,p.w/440);p.vw=p.w/p.scale;p.vh=p.h/p.scale;p.top=VB-p.vh;return p;});
-  bS.style.display=S&&S.netMode==='online'?'none':'';
+  updSwapBtn();
   ctl.style.display=touchUI?'block':'none';ctl.classList.toggle('bar',ctrlH>0);ctl.style.height=(ctrlH||VH)+'px';
   if(ctrlH){
     const inner=ctrlH-sb;
@@ -548,7 +891,10 @@ const ART={img:{},off:/[?&]art=vector/.test(location.search)};
   const L={sky:'assets/bg0-sky.jpg',far:'assets/bg0-far.jpg',near:'assets/bg0-near.jpg',ground:'assets/bg0-ground.jpg',fgL:'assets/bg0-fgL.jpg',fgR:'assets/bg0-fgR.jpg'};
   if(TW.sprites&&TW.sprites.src)L.chars=TW.sprites.src;
   if(ART.off)return;
-  for(const k in L){const im=new Image();im.decoding='async';im.onload=()=>{ART.img[k]=im;};im.onerror=()=>logErr('asset:'+k,L[k]);im.src=L[k];}
+  // asset paths are relative to the game root (one level above js/game.js), not to the page: pages in tests/ work too
+  let root='';try{const s=document.currentScript&&document.currentScript.src;if(s)root=new URL('../',s).href;}catch(e){}
+  const url=p=>{try{return root?new URL(p,root).href:p;}catch(e){return p;}};
+  for(const k in L){const im=new Image();im.decoding='async';im.onload=()=>{ART.img[k]=im;};im.onerror=()=>logErr('asset:'+k,L[k]);im.src=url(L[k]);}
 })();
 const sprOK=()=>!!(ART.img.chars&&TW.sprites);
 const paintOK=()=>!!(ART.img.sky&&ART.img.far&&ART.img.near&&ART.img.ground);
@@ -662,7 +1008,9 @@ function drawTerrain(w,p,cam){
     ctx.globalCompositeOperation='multiply';strip(ART.img.ground,cam,p,1,G-130*0.26,0.26);ctx.restore();
     ctx.fillStyle=C.sil;for(const g of W.ground){if(g[1]<x0||g[0]>x1)continue;
       for(const [ex,d] of [[g[0],1],[g[1],-1]]){if(W.gaps.some(q=>Math.abs(q[0]-ex)<2||Math.abs(q[1]-ex)<2)){ctx.beginPath();ctx.moveTo(ex,G-1);ctx.lineTo(ex+d*5,G+2);for(let y=G+6;y<=H+60;y+=8)ctx.lineTo(ex+d*(3+Math.abs(Math.sin(y*0.41))*6),y);ctx.lineTo(ex,H+60);ctx.closePath();ctx.fill();}}}
-  }else{ctx.fillStyle=C.sil;for(const g of W.ground){if(g[1]<x0||g[0]>x1)continue;ctx.fillRect(g[0],G,g[1]-g[0],H+80-G);}}
+  }else{ctx.fillStyle=C.sil;for(const g of W.ground){if(g[1]<x0||g[0]>x1)continue;ctx.fillRect(g[0],G-g[2],g[1]-g[0],H+80-G+g[2]);}}
+  // §6 raised ground (h > 0): physics is exact; until the Phase 2 art it is drawn as a plain silhouette
+  if(painted){ctx.fillStyle=C.sil;for(const g of W.ground)if(g[2]>0&&g[1]>=x0&&g[0]<=x1)ctx.fillRect(g[0],G-g[2],g[1]-g[0],g[2]+2);}
   {const g=ctx.createLinearGradient(0,G,0,H+20);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.45)');ctx.fillStyle=g;for(const s of W.ground)ctx.fillRect(s[0],G,s[1]-s[0],H+80-G);}
   if(w===1){ctx.fillStyle='#3a3d43';for(const s of W.ground)ctx.fillRect(s[0],G,s[1]-s[0],1);
     for(const z of W.ice){ctx.fillStyle='#4a5462';ctx.fillRect(z.x0,G,z.x1-z.x0,9);ctx.strokeStyle='rgba(205,215,230,0.35)';ctx.lineWidth=0.7;ctx.beginPath();
@@ -713,7 +1061,7 @@ function drawLever(o,w,near){
   if(near&&!o.on){const k=0.5+0.5*Math.sin(S.t*5);ctx.strokeStyle=w?`rgba(238,240,245,${0.25+0.35*k})`:`rgba(208,52,58,${0.3+0.35*k})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(o.x,o.y-12,15+k*2,0,7);ctx.stroke();}
 }
 const DRAW={
-  lever(o,w){const c=S.chars[w],cx=c.x+c.w/2;drawLever(o,w,c.dying<=0&&Math.abs(cx-o.x)<16&&Math.abs(c.y+c.h-o.y)<6);},
+  lever(o,w){drawLever(o,w,charsIn(w).some(c=>c.dying<=0&&!c.pull&&Math.abs(c.x+c.w/2-o.x)<16&&Math.abs(c.y+c.h-o.y)<6));},
   drawbridge(o,w){
     const L=o.x1-o.x0,e=ease(o.p),a=-Math.PI/2-e*Math.PI/2;ctx.fillStyle=COL[w].sil;
     ctx.fillRect(o.x1+3,G-122,5,122);
@@ -759,7 +1107,7 @@ const DRAW={
     ctx.globalAlpha=1;}
 };
 function nearRing(o,w,show,r){
-  if(!show||S.mode!=='play')return;const c=S.chars[w];if(c.dying>0||Math.abs(c.x+c.w/2-o.x)>r)return;
+  if(!show||S.mode!=='play')return;if(!charsIn(w).some(c=>c.dying<=0&&!c.pull&&Math.abs(c.x+c.w/2-o.x)<=r))return;
   const k=0.5+0.5*Math.sin(S.t*5);ctx.strokeStyle=w?`rgba(238,240,245,${0.25+0.35*k})`:`rgba(208,52,58,${0.3+0.35*k})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(o.x,G-40,9+k*2,0,7);ctx.stroke();
 }
 function drawObjects(w){
@@ -768,7 +1116,9 @@ function drawObjects(w){
     if(o.world===w&&DRAW[o.type])DRAW[o.type](o,w);
     if(o.type==='plate'&&o.held)for(const t of targetsOf(o))if(t.world===w&&w!==o.world){ctx.strokeStyle='rgba(150,190,255,0.6)';ctx.lineWidth=0.8;ctx.beginPath();ctx.ellipse((o.x0+o.x1)/2,G+3,22,2.5,0,0,7);ctx.stroke();}
   }
-  if(CH.exit)drawOvoo(w,CH.exit.x);
+  // the ovoo marks legacy exits and the meet / pass exit of a last part; other part exits are level art (Phase 2+)
+  if(CH.exit&&(!CH.partId||CH.exit.kind==='meet'||CH.exit.kind==='pass'))drawOvoo(w,CH.exit.x);
+  else if(CH.exit&&TW.debug&&TW.debug.on){ctx.strokeStyle='rgba(120,255,160,0.5)';ctx.setLineDash([3,4]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(CH.exit.x,G-90);ctx.lineTo(CH.exit.x,G);ctx.stroke();ctx.setLineDash([]);}
 }
 function drawEnemies(w,p,cam){
   const list=[];
@@ -848,9 +1198,22 @@ function drawSister(c,alpha,echo){
 }
 function drawChars(w){
   const [b,s]=S.chars,va=c=>c.dying>0?0:1-c.spawn;
+  if(S.memory){   // memory part: both characters, fully, in the living world (the partner may be the net puppet)
+    if(w===0){if(va(s)>0){drawSister(s,va(s),false);FI.chars.push('s');}if(va(b)>0){drawBrother(b,va(b),'#0a0908',true);FI.chars.push('b');}}
+    drawPullRings(w);return;
+  }
   const meet=S.ending&&S.ending.kind==='meet'?clamp((S.ending.t-1.6)/1.2,0,1):0;
-  if(w===0){if(meet>0)drawSister(s,0.5*meet,true);if(va(b)>0)drawBrother(b,va(b),'#0a0908',true);}
-  else{if(meet>0)drawBrother(b,0.55*meet,'#8fb2ec',false);if(va(s)>0)drawSister(s,va(s),false);}
+  if(w===0){if(meet>0)drawSister(s,0.5*meet,true);if(va(b)>0){drawBrother(b,va(b),'#0a0908',true);FI.chars.push('b');}}
+  else{if(meet>0)drawBrother(b,0.55*meet,'#8fb2ec',false);if(va(s)>0){drawSister(s,va(s),false);FI.chars.push('s');}}
+  drawPullRings(w);
+}
+// no-death pull-back: the partner's ring (red ribbon for the brother, blue khadag for the sister) around the character
+function drawPullRings(w){
+  for(const c of charsIn(w)){if(!(c.pull||c.pullFx))continue;
+    const cx=c.x+c.w/2,cy=c.y+c.h/2,k=0.5+0.5*Math.sin(S.t*9),col=c.i?'150,190,255':'208,52,58',R=CFG.pull.ring;
+    const g=ctx.createRadialGradient(cx,cy,R*0.3,cx,cy,R*1.3);g.addColorStop(0,`rgba(${col},0.18)`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fillRect(cx-R*1.3,cy-R*1.3,R*2.6,R*2.6);
+    ctx.strokeStyle=`rgba(${col},${0.55+0.35*k})`;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(cx,cy,R+k*2,0,7);ctx.stroke();
+    ctx.lineWidth=0.8;ctx.beginPath();ctx.arc(cx,cy,R*0.62,0,7);ctx.stroke();FI.pull.push(c.i);}
 }
 function drawDark(w,p,cam){
   const Z=LV.worlds[w].dark;if(!Z.length)return;const c=S.chars[w],cx=c.x+c.w/2,cy=c.y+c.h*0.5,R=34;
@@ -889,8 +1252,17 @@ function drawFx(w){
   for(const r of S.ripples){if(r.w!==w||r.t<=0)continue;const rad=6+r.t*(r.big?90:60),al=(1-r.t/1.7)*0.6;ctx.strokeStyle=`rgba(${r.c},${al})`;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(r.x,r.y,rad,0,7);ctx.stroke();ctx.lineWidth=0.8;ctx.beginPath();ctx.arc(r.x,r.y,rad*0.6,0,7);ctx.stroke();}
   for(const q of S.parts){if(q.w!==w)continue;ctx.globalAlpha=clamp(q.life/q.max*1.6,0,1);ctx.fillStyle=q.c;ctx.fillRect(q.x-q.s/2,q.y-q.s/2,q.s,q.s);}
   ctx.globalAlpha=1;
-  const ht=S.mode==='play'?hintTarget():null;
-  if(ht&&ht.world===w&&S.stageT>12){const k=0.5+0.5*Math.sin(S.t*3.2);ctx.strokeStyle=`rgba(${w?'235,240,250':'208,52,58'},${0.25+0.3*k})`;ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(ht.x,ht.y,13+k*4,0,7);ctx.stroke();}
+  if(S.mode!=='play')return;
+  for(let lv=1;lv<=2;lv++){const t=hintAt(lv,w);if(t)drawCue(t,lv,w);}
+  const ht=hintAt(3,w);   // ③ hint ring (stage.ring or the legacy stage.hint)
+  if(ht){const k=0.5+0.5*Math.sin(S.t*3.2);ctx.strokeStyle=`rgba(${w?'235,240,250':'208,52,58'},${0.25+0.3*k})`;ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(ht.x,ht.y,13+k*4,0,7);ctx.stroke();FI.ring.push(w);}
+}
+// ① / ② cues: level art may provide TW.envArt.hintCue(ctx, target, level, t, PAL); else a soft placeholder glow
+function drawCue(t,lv,w){
+  FI.cue.push(lv*10+w);
+  if(TW.envArt.hintCue){try{TW.envArt.hintCue(ctx,t,lv,S.t,PAL[w]);}catch(e){logErr('art:hintCue',e);}return;}
+  const k=0.6+0.4*Math.sin(S.t*2+lv),R=t.r||(lv===1?12:20),a=(lv===1?0.1:0.22)*k,col=w?'226,232,244':'255,236,190';
+  const g=ctx.createRadialGradient(t.x,t.y,0,t.x,t.y,R);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fillRect(t.x-R,t.y-R,R*2,R*2);
 }
 function drawFG(w,p,cam){
   if(w===0&&paintOK()&&ART.img.fgL&&ART.img.fgR){
@@ -937,8 +1309,36 @@ function drawPanel(w){
   vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,w?'rgba(0,0,0,0.75)':'rgba(0,0,0,0.6)');ctx.fillStyle=vg;ctx.fillRect(p.x,p.y,p.w,p.h);
   if(S.flash[w]>0){ctx.fillStyle=`rgba(0,0,0,${S.flash[w]*0.45})`;ctx.fillRect(p.x,p.y,p.w,p.h);}
   if(S.swf[w]>0){ctx.fillStyle=`rgba(255,250,240,${S.swf[w]*0.07})`;ctx.fillRect(p.x,p.y,p.w,p.h);}
-  if(S.mode==='play'){ctx.font='500 15px system-ui,-apple-system,"Segoe UI",sans-serif';ctx.textBaseline='top';ctx.textAlign='left';ctx.fillStyle=COL[w].label;try{ctx.letterSpacing='1px';}catch(e){}
-    ctx.fillText(w?'ДҮҮ - ҮХЭГСДИЙН ЕРТӨНЦ':'АХ - АМЬД ЕРТӨНЦ',p.x+18,p.y+16);try{ctx.letterSpacing='0px';}catch(e){}}
+  if(S.mode==='play')drawHud(S.memory?viewChar():w,p);
+}
+// Wordless HUD (Phase 1): a small drawn icon instead of the world label. Brother: brown cap + warm dot;
+// sister: red ribbon. In a memory part (both in world 0) it shows the character you control.
+let HUDG=null;   // the warm dot's gradient, made once (local coordinates: the icon is drawn after translate)
+function drawHud(who,p){
+  FI.hud=who;
+  ctx.save();ctx.translate(p.x+24,p.y+24);ctx.globalAlpha=0.9;ctx.lineCap='round';ctx.lineJoin='round';
+  if(who===0){
+    ctx.fillStyle='#7a5434';ctx.beginPath();ctx.ellipse(0,1,8.5,8,0,Math.PI,0);ctx.closePath();ctx.fill();       // cap crown
+    ctx.beginPath();ctx.ellipse(7,1.4,7.5,2,-0.06,0,7);ctx.fill();                                                 // brim
+    ctx.fillStyle='#5a3c24';ctx.fillRect(-8.5,-0.6,17,1.6);                                                        // band
+    ctx.fillStyle='rgba(255,236,200,0.25)';ctx.beginPath();ctx.ellipse(-2.5,-4,3,1.6,-0.5,0,7);ctx.fill();         // sheen
+    if(!HUDG){HUDG=ctx.createRadialGradient(22,-1,0,22,-1,7);HUDG.addColorStop(0,'rgba(255,214,140,0.95)');HUDG.addColorStop(0.45,'rgba(255,168,76,0.5)');HUDG.addColorStop(1,'rgba(255,168,76,0)');}
+    ctx.fillStyle=HUDG;ctx.fillRect(15,-8,14,14);ctx.fillStyle='#ffe2aa';ctx.beginPath();ctx.arc(22,-1,2.2,0,7);ctx.fill();   // warm dot
+  }else{
+    ctx.fillStyle='#d1262f';ctx.beginPath();ctx.ellipse(-6,-2,5.6,3.4,-0.5,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(6,-2,5.6,3.4,0.5,0,7);ctx.fill();
+    ctx.fillStyle='#9c1a21';ctx.beginPath();ctx.ellipse(-5.4,-2,2.2,1.3,-0.5,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(5.4,-2,2.2,1.3,0.5,0,7);ctx.fill();
+    const fl=Math.sin(S.t*3)*1.2;ctx.strokeStyle='#b81f27';ctx.lineWidth=1.7;ctx.beginPath();
+    ctx.moveTo(-0.6,-0.8);ctx.quadraticCurveTo(-3,4,-5.5+fl,9);ctx.moveTo(0.6,-0.8);ctx.quadraticCurveTo(2.8,4,6-fl,8.5);ctx.stroke();
+    ctx.fillStyle='#e0303a';ctx.beginPath();ctx.arc(0,-1.8,2.2,0,7);ctx.fill();
+  }
+  ctx.restore();
+}
+// solo, desktop: drawn ⇅ (two arrows) instead of the old «⇅ Q» text
+function drawSwapHint(k){
+  const x=VW/2,y=24;FI.swapHint=true;
+  ctx.save();ctx.strokeStyle=`rgba(255,255,255,${0.35+0.4*k})`;ctx.lineWidth=2;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
+  ctx.moveTo(x-6,y+9);ctx.lineTo(x-6,y-9);ctx.moveTo(x-11,y-4);ctx.lineTo(x-6,y-9);ctx.lineTo(x-1,y-4);
+  ctx.moveTo(x+6,y-9);ctx.lineTo(x+6,y+9);ctx.moveTo(x+1,y+4);ctx.lineTo(x+6,y+9);ctx.lineTo(x+11,y+4);ctx.stroke();ctx.restore();
 }
 const grain=document.createElement('canvas');grain.width=grain.height=128;
 {const g=grain.getContext('2d'),id=g.createImageData(128,128);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255|0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}g.putImageData(id,0,0);}
@@ -948,79 +1348,208 @@ const grain=document.createElement('canvas');grain.width=grain.height=128;
   for(let i=0;i<900;i++){const v=r()<0.5?60:200;g.fillStyle=`rgba(${v},${v},${v},0.08)`;g.fillRect(r()*256,r()*256,1+r()*2,1);}
   const d=document.createElement('div');d.id='paper';d.style.backgroundImage='url('+pc.toDataURL()+')';document.body.appendChild(d);}catch(e){}})();
 (function(){try{const d=document.createElement('div');d.id='grain';d.style.backgroundImage='url('+grain.toDataURL()+')';document.body.appendChild(d);}catch(e){}})();
-function viewW(){return S.netMode==='online'?S.role:S.active;}
+// which world is on screen (memory part: always the living world) / which character this screen controls
+function viewW(){return S.memory?0:(S.netMode==='online'?S.role:S.active);}
+function viewChar(){return S.netMode==='online'?S.role:S.active;}
+// what the last render drew (tests / QA): view world, HUD icon, characters, hint rings / cues, pull rings, fade
+const FI={view:0,hud:null,chars:[],ring:[],cue:[],pull:[],fade:0,swapHint:false,debug:false};
+let FPS=60;
+// solo ⇅ pulse target: the world of the highest visible hint from level ② on (legacy stages: the ③ target's world)
+function swapWorld(){
+  const H=S.hint;if(!H||H.level<2)return null;
+  if(H.legacy){const t=ringTarget();return t?t.world:null;}
+  for(let lv=H.level;lv>=1;lv--)for(let w=0;w<2;w++)if(hintAt(lv,w))return w;
+  return null;
+}
 function render(){
+  FI.hud=null;FI.chars.length=0;FI.ring.length=0;FI.cue.length=0;FI.pull.length=0;FI.fade=0;FI.swapHint=false;FI.debug=false;
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,VW,GH);
-  const w=viewW();drawPanel(w);
-  if(S.mode==='play'&&S.netMode!=='online'){
-    const ht=hintTarget(),need=!!ht&&ht.world!==S.active&&S.stageT>5&&!S.paused&&!S.pz;
+  const w=viewW();FI.view=w;drawPanel(w);
+  if(S.mode==='play'&&S.netMode!=='online'&&!S.memory&&CH.swap!==false){
+    const sw=swapWorld(),need=sw!=null&&sw!==S.active&&!S.paused&&!S.pz;
     setHint(need&&touchUI);
-    if(need&&!touchUI){const k=0.5+0.5*Math.sin(S.t*4);ctx.font='600 12px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle=`rgba(255,255,255,${0.35+0.4*k})`;ctx.fillText('⇅  Q',VW/2,12);ctx.textAlign='left';}
+    if(need&&!touchUI)drawSwapHint(0.5+0.5*Math.sin(S.t*4));
   }else setHint(false);
   if(S.glow>0){const g=ctx.createRadialGradient(VW/2,GH*0.6,0,VW/2,GH*0.6,Math.max(VW,GH)*0.7);g.addColorStop(0,`rgba(255,248,235,${S.glow*0.35})`);g.addColorStop(1,'rgba(255,248,235,0)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,GH);}
   if(S.white>0){ctx.fillStyle=`rgba(244,242,238,${S.white})`;ctx.fillRect(0,0,VW,GH);}
+  if(S.fade&&S.fade.a>0){const a=clamp(S.fade.a,0,1);ctx.fillStyle=`rgba(${S.fade.col},${a})`;ctx.fillRect(0,0,VW,GH);FI.fade=a;}
   if(S.paused){ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fillRect(0,0,VW,GH);}
+  if(TW.debug&&TW.debug.on){try{TW.debug.draw(ctx,debugInfo(),VW,GH);FI.debug=true;}catch(e){logErr('debug',e);}}
+}
+function debugInfo(){
+  const st=curStage(),h=S.hint,tm=HINTS?HINTS.timers(S.difficulty,h&&h.legacy):{},n=TW.net||{};
+  return{chapter:CHAP?CHAP.id:'-',part:S.partIndex,parts:S.nParts,partId:S.partId,memory:S.memory,noDeath:S.noDeath,mode:S.mode,paused:S.paused,
+    difficulty:S.difficulty,fps:FPS,stage:S.stage,stageId:st&&st.id!=null?st.id:S.stage,stages:(CH.stages||[]).length,
+    hint:h?{level:h.level,t:h.t,fails:h.fails,talk:h.talk,teller:h.teller,doer:h.doer,legacy:h.legacy,t2:tm.t2,t3:tm.t3,f2:tm.f2,f3:tm.f3}:null,
+    chars:S.chars.map(c=>({i:c.i,x:c.x,y:c.y,cp:c.cp,cpi:c.cpi,pull:!!(c.pull||c.pullFx),dying:c.dying>0,active:c.i===viewChar(),puppet:S.netMode==='online'&&c.i!==S.role})),
+    net:{mode:S.netMode,role:S.role,seed:S.seed,chSeed:S.chSeed,run:NET.run,host:isHost(),connected:!!n.connected,code:n.code||null},
+    deaths:S.deaths,pulls:S.pulls,fails:S.fails,time:S.time};
 }
 
 // ================= progress & game API =================
-let memProg={unlocked:['ch1'],best:{}};
-function loadProgress(){try{const v=JSON.parse(localStorage.getItem('tw.progress')||'null');if(v&&v.unlocked&&v.best)return v;}catch(e){}return JSON.parse(JSON.stringify(memProg));}
-function saveProgress(p){memProg=p;try{localStorage.setItem('tw.progress',JSON.stringify(p));}catch(e){}}
-function chapterOrder(){const seen={},out=[];for(const id of TW.chapterOrder)if(TW.chapters[id]&&!seen[id]){seen[id]=1;out.push(id);}
+// progress v2 lives in js/save.js (v1 → v2 migration); this fallback keeps the engine working without it
+let memProg={v:2,unlocked:['ch1'],best:{},resume:{},difficulty:CFG.defaultDiff};
+const clone=o=>JSON.parse(JSON.stringify(o));
+function loadProgress(){
+  if(TW.save)return TW.save.load();
+  try{const v=JSON.parse(localStorage.getItem('tw.progress')||'null');if(v&&v.unlocked&&v.best)return Object.assign({resume:{},difficulty:CFG.defaultDiff},v,{v:2});}catch(e){}
+  return clone(memProg);
+}
+function saveProgress(p){
+  let out=p;
+  if(TW.save)out=TW.save.save(p);else{memProg=clone(p);try{localStorage.setItem('tw.progress',JSON.stringify(p));}catch(e){}}
+  TW.emit('progress',clone(out));return out;
+}
+// Resume rule: progress.resume (the solo «Үргэлжлүүлэх» target) is written only by solo play; online play writes
+// progress.resumeOnline (kept for the later "online resume" feature, never used by resumeTarget). Each entry keeps
+// the chapter clock so a resumed run continues it: {part, partId, t, time, deaths, pulls, whole}.
+const resumeKey=()=>S&&S.netMode==='online'?'resumeOnline':'resume';
+function saveResume(){
+  if(!CHAP)return;const p=loadProgress(),k=resumeKey();
+  const R=p[k]&&typeof p[k]==='object'&&!Array.isArray(p[k])?p[k]:(p[k]={});
+  R[CHAP.id]={part:S.partIndex,partId:S.partId,t:Date.now(),seed:S.chSeed,time:+S.time.toFixed(1),deaths:S.deaths,pulls:S.pulls,whole:!!S.whole};
+  saveProgress(p);
+}
+const normDiff=d=>CFG.diffs.indexOf(d)>=0?d:CFG.defaultDiff;
+const prefDifficulty=()=>normDiff(loadProgress().difficulty);
+// saved preference; also applies to the running session (solo, or online host → {t:'diff'} to the guest)
+function setDifficulty(d){
+  d=normDiff(d);const p=loadProgress();p.difficulty=d;saveProgress(p);
+  if(S&&S.mode!=='title'&&(S.netMode!=='online'||isHost())){S.difficulty=d;S.easy=d==='easy';if(S.netMode==='online')netEv({t:'diff',d});}
+  TW.emit('difficulty',d);return d;
+}
+// the running session's value (online: the host's), else the saved preference
+function difficulty(){return S&&S.mode!=='title'?S.difficulty:prefDifficulty();}
+// visible chapter order (hidden test chapters such as chT are never in it: no unlock / next / resume)
+function chapterOrder(){const seen={},out=[];for(const id of TW.chapterOrder){const c=TW.chapters[id];if(c&&!c.hidden&&!seen[id]){seen[id]=1;out.push(id);}}
   return out.sort((a,b)=>(TW.chapters[a].num||0)-(TW.chapters[b].num||0));}
+const partCount=c=>(PARTSYS?PARTSYS.list(c):[null]).length;
+// saved resume entry → part index (follows the partId if the part list was reordered)
+function resumeIndex(c,r){
+  if(!r)return null;const L=PARTSYS?PARTSYS.list(c):[null];
+  if(r.partId&&L.indexOf(r.partId)>=0)return L.indexOf(r.partId);
+  return r.part>=0&&r.part<L.length?r.part|0:null;
+}
+// what «Үргэлжлүүлэх» should start (solo resume only): 1) the newest saved part of a chapter not yet finished,
+// 2) the first unlocked chapter without a best record (part 0), 3) the newest saved part of a replayed chapter, 4) null.
+// So replaying a finished chapter from the list never takes over the main story's continue point.
+function resumeTarget(){
+  const p=loadProgress(),R=p.resume||{},best=p.best||{};let a=null,b=null;
+  for(const id in R){if(!own(R,id)||!own(TW.chapters,id))continue;const c=TW.chapters[id];if(c.hidden&&!DEBUG_URL)continue;
+    const i=resumeIndex(c,R[id]),t=+R[id].t||0;if(i==null)continue;const e={id,part:i,t};
+    if(!own(best,id)){if(!a||t>a.t)a=e;}else if(!b||t>b.t)b=e;}
+  if(a)return{id:a.id,part:a.part};
+  for(const id of chapterOrder())if(p.unlocked.indexOf(id)>=0&&!own(best,id))return{id,part:0};
+  if(b)return{id:b.id,part:b.part};
+  return null;
+}
+// opts: {mode, role, seed, part, difficulty, carry:{time,deaths,pulls,fails,whole,hints,introCall}, hold}
+// carry = a restart / sync keeps the chapter clock; without it a solo start at the saved resume part continues the saved
+// clock. whole = the run began at part 0 (only whole runs set «Шилдэг»). hold = start in 'wait' (guest synced while
+// the host waits for its ready).
 function startChapterInternal(id,opts){
   opts=opts||{};
-  const def=TW.chapters[id]||TW.chapters[chapterOrder()[0]];if(!def)return;
+  const def=own(TW.chapters,id)?TW.chapters[id]:TW.chapters[chapterOrder()[0]];if(!def)return;
   if(!AC)initAudio();if(AC&&AC.state!=='running')AC.resume().catch(()=>{});
   if(S){stopAllMusic();if(S.pz)closePuzzle();}
   for(const k in K)K[k]=false;for(const k in latch)latch[k]=false;
-  loadChapter(def);S=makeState();S.mode='play';
-  S.seed=opts.seed||((Math.random()*1e9)|0);
-  if(opts.mode==='online'){S.netMode='online';S.role=opts.role===1?1:0;S.active=S.role;}
-  spawnEnemies();layout();updateCams(0,true);
-  if(def.ambience)setMusic(def.ambience,true);
-  ambience();
-  TW.emit('chapterStart',{id:def.id,num:def.num,title:def.title,mode:S.netMode,role:S.role});
+  CHAP=def;PARTS=PARTSYS?PARTSYS.list(def):[null];
+  let i=opts.part|0;if(i<0||i>=PARTS.length)i=0;
+  const online=opts.mode==='online',role=online?(opts.role===1?1:0):null;
+  let c=opts.carry||null,seed=opts.seed||0;
+  if(!online){   // solo start at the saved part: same chapter seed (clues already read stay valid); i > 0: the saved clock too
+    const R=loadProgress().resume,r=R&&own(R,def.id)?R[def.id]:null;
+    if(r&&resumeIndex(def,r)===i){if(!seed&&r.seed>0)seed=r.seed>>>0;if(!c&&i>0)c={time:+r.time||0,deaths:r.deaths|0,pulls:r.pulls|0,whole:!!r.whole};}
+  }
+  c=c||{};
+  NET.ready={};NET.go=-1;NET.syncPending=false;
+  const carry={netMode:online?'online':'solo',role,active:online?role:0,chSeed:seed||((Math.random()*1e9)|0),
+    difficulty:normDiff(opts.difficulty||prefDifficulty()),time:+c.time||0,deaths:c.deaths|0,pulls:c.pulls|0,fails:c.fails|0,
+    whole:c.whole!=null?!!c.whole:i===0,introCall:!!c.introCall,musicOn:{}};
+  if(c.hints)carry.hints=c.hints;
+  loadPart(i,carry);
+  layout();updateCams(0,true);
+  const ev={id:def.id,num:def.num,title:def.title,mode:S.netMode,role:S.role,part:i,parts:PARTS.length,difficulty:S.difficulty};
+  if(opts.hold){S.mode='wait';S.wait={i,t:0};S.fade={a:1,dir:-1,col:S.memory?'244,242,238':'0,0,0'};TW.emit('chapterStart',ev);return;}
+  S.mode='play';
+  TW.emit('chapterStart',ev);
+  partBegin();
 }
-function startChapter(id){startChapterInternal(id,{mode:'solo'});}
+// startChapter(id, {mode, role, seed, part, difficulty}); mode 'online' = startOnline (host)
+function startChapter(id,opts){
+  opts=opts||{};
+  if(opts.mode==='online')return startOnline(id,opts);
+  startChapterInternal(id,{mode:'solo',part:opts.part,seed:opts.seed,difficulty:opts.difficulty});
+  return true;
+}
 TW.on('intro',e=>{if(!AC)return;if(e&&e.on)AC.suspend().catch(()=>{});else if(!(S&&S.paused))AC.resume().catch(()=>{});});
 let myInfo={};
 function myRole(){if(myInfo.role===0||myInfo.role===1)return myInfo.role;return TW.net&&TW.net.isHost?0:1;}
-function startOnline(id){
+function notePeer(){try{const p=TW.net&&TW.net.peer();NET.peer.present=!!p;if(p&&p.id)NET.peer.id=p.id;}catch(e){}}
+function startOnline(id,opts){
+  opts=opts||{};
   if(!TW.net||!TW.net.connected)return false;
-  const seed=(Math.random()*1e9)|0,role=myRole();
-  netSend({t:'start',chapter:id,seed});
-  startChapterInternal(id,{mode:'online',role,seed});
-  TW.emit('onlineStart',{chapter:id,role});return true;
+  const seed=(Math.random()*1e9)|0,role=myRole(),difficulty=normDiff(opts.difficulty||prefDifficulty());
+  if(!own(TW.chapters,id))return false;
+  let part=opts.part|0;if(part<0||part>=partCount(TW.chapters[id]))part=0;
+  NET.run++;                                     // a new chapter run: part / ready / exit of older runs are ignored
+  netEv({t:'start',chapter:id,seed,part,difficulty});
+  startChapterInternal(id,{mode:'online',role,seed,part,difficulty});
+  notePeer();
+  TW.emit('onlineStart',{chapter:id,role,part,difficulty:S.difficulty});return true;
 }
 function startOnlineGuest(m){
+  if(typeof m.chapter!=='string'||!own(TW.chapters,m.chapter))return;
+  if(m.run!=null)NET.run=m.run|0;
   const role=myRole();
-  startChapterInternal(m.chapter,{mode:'online',role,seed:m.seed});
-  TW.emit('onlineStart',{chapter:m.chapter,role});
+  startChapterInternal(m.chapter,{mode:'online',role,seed:m.seed,part:m.part|0,difficulty:m.difficulty});
+  notePeer();
+  TW.emit('onlineStart',{chapter:m.chapter,role,part:S.partIndex,difficulty:S.difficulty});
+  if(m.difficulty)TW.emit('difficulty',S.difficulty);
 }
 function pauseGame(v,fromNet){
-  if(!S||(S.mode!=='play'&&S.mode!=='ending'))v=false;
+  if(!S||!(S.mode==='play'||S.mode==='ending'||S.mode==='trans'||S.mode==='wait'))v=false;
   v=!!v;if(S.paused===v)return;S.paused=v;
-  if(!fromNet&&S.netMode==='online')netSend({t:'pause',v});
+  if(!fromNet&&S.netMode==='online')netEv({t:'pause',v});
   if(v&&S.pz)closePuzzle();
   for(const k in K)K[k]=false;for(const k in T)T[k]=false;
   if(AC){if(v)AC.suspend().catch(()=>{});else AC.resume().catch(()=>{});}
   TW.emit('pause',{paused:v});
 }
+// title-screen background: part 0 of the first visible chapter
+function titleState(){
+  const d=TW.chapters[chapterOrder()[0]]||TW.chapters[Object.keys(TW.chapters)[0]];if(!d)return;
+  CHAP=d;PARTS=PARTSYS?PARTSYS.list(d):[null];
+  const raw=partDefRaw(0)||d;loadChapter(PARTSYS?PARTSYS.resolve(raw,prefDifficulty()):raw);
+  S=makeState();layout();updateCams(0,true);
+}
 TW.game={
-  startChapter,startSolo:startChapter,startOnline,
+  startChapter,startSolo:(id,opts)=>startChapter(id,Object.assign({},opts,{mode:'solo'})),startOnline,
   unlockAudio(){if(!AC)initAudio();if(AC&&AC.state!=='running')AC.resume().catch(()=>{});},
   playIntro(cb){if(TW.intro)TW.intro.play(cb);else if(cb)cb();},
-  restart(){if(!CH)return;if(S&&S.netMode==='online'){netSend({t:'restart'});startChapterInternal(CH.id,{mode:'online',role:S.role,seed:S.seed});}else startChapter(CH.id);},
+  // restart the current part (a legacy chapter = its only part), keeping the chapter clock and the part's hint ladders;
+  // from the end screen (done) it replays the chapter from part 0 with a fresh clock
+  restart(){if(!CHAP||!S)return;const end=S.mode==='title'||S.mode==='done'||S.mode==='ending',i=end?0:S.partIndex,carry=end?null:restartCarry(true);
+    if(S.netMode==='online'){NET.run++;netEv({t:'restart',i});startChapterInternal(CHAP.id,{mode:'online',role:S.role,seed:S.chSeed,part:i,difficulty:S.difficulty,carry});}
+    else startChapterInternal(CHAP.id,{mode:'solo',part:i,difficulty:S.difficulty,carry});},
   mode:()=>S&&S.netMode==='online'?'online':'solo',
   role:()=>S&&S.netMode==='online'?S.role:null,
-  leaveOnline(){try{if(TW.net)TW.net.leave();}catch(e){}if(S){stopAllMusic();if(S.pz)closePuzzle();}const d=TW.chapters[chapterOrder()[0]];loadChapter(d);S=makeState();layout();updateCams(0,true);ambience();},
+  leaveOnline(){try{if(TW.net)TW.net.leave();}catch(e){}netReset();if(S){stopAllMusic();if(S.pz)closePuzzle();}titleState();ambience();},
   pause:pauseGame,
   isPaused:()=>!!(S&&S.paused),
   setMuted(v){muted=!!v;if(AC)master.gain.value=muted?0:0.9;},
   isMuted:()=>muted,
-  chapters(){const pr=loadProgress();return chapterOrder().map(id=>{const c=TW.chapters[id];return{id,num:c.num,title:c.title,unlocked:PROTOTYPE_UNLOCK_ALL||id===chapterOrder()[0]||pr.unlocked.indexOf(id)>=0,best:pr.best[id]||null};});},
-  current:()=>CH&&S&&S.mode!=='title'?{id:CH.id,num:CH.num,title:CH.title}:null,
+  chapters(){const pr=loadProgress(),order=chapterOrder(),ids=order.slice();
+    if(DEBUG_URL)for(const id in TW.chapters)if(TW.chapters[id].hidden&&ids.indexOf(id)<0)ids.push(id);
+    return ids.map(id=>{const c=TW.chapters[id],r=pr.resume&&own(pr.resume,id)?pr.resume[id]:null;
+      return{id,num:c.num,title:c.title,unlocked:PROTOTYPE_UNLOCK_ALL||id===order[0]||pr.unlocked.indexOf(id)>=0||!!c.hidden,best:own(pr.best,id)?pr.best[id]:null,
+        parts:partCount(c),resumePart:resumeIndex(c,r),hidden:!!c.hidden,noDeath:!!c.noDeath};});},
+  current:()=>CHAP&&S&&S.mode!=='title'?{id:CHAP.id,num:CHAP.num,title:CHAP.title,part:S.partIndex,partId:S.partId,parts:S.nParts,memory:S.memory}:null,
+  progress:()=>clone(loadProgress()),
+  resumeTarget,
+  setDifficulty,
+  difficulty,
+  hint:()=>S&&S.hint?{stage:S.stage,id:S.hint.id,level:S.hint.level,t:S.hint.t,fails:S.hint.fails,talk:S.hint.talk,teller:S.hint.teller,doer:S.hint.doer,legacy:S.hint.legacy}:null,
   touchUI:()=>touchUI
 };
 
@@ -1043,17 +1572,40 @@ addEventListener('resize',layout);
 document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend();else if(S&&S.mode!=='title'&&!S.paused)AC.resume().catch(()=>{});});
 if(TW.net){
   try{const orig=TW.net.setInfo;if(orig)TW.net.setInfo=function(o){myInfo=Object.assign({},myInfo,o||{});return orig.apply(TW.net,arguments);};
-    TW.net.on('message',onNet);TW.net.on('peer',p=>{if(!(p&&p.present)&&S&&S.pz)closePuzzle();TW.emit('peer',{present:!!(p&&p.present),info:p&&p.info});});}catch(e){logErr('net.hook',e);}
+    TW.net.on('message',onNet);
+    TW.net.on('peer',p=>{
+      const present=!!(p&&p.present),id=present&&p.info?p.info.id:null;
+      // the partner came back (after a leave, or as a new client): host sends {t:'sync'} so the guest continues
+      const back=present&&(!NET.peer.present||(!!NET.peer.id&&!!id&&id!==NET.peer.id));
+      NET.peer.present=present;if(present&&id)NET.peer.id=id;
+      if(!present&&S&&S.pz)closePuzzle();
+      if(back&&S&&S.netMode==='online'&&isHost())sendSync();
+      TW.emit('peer',{present,info:p&&p.info});
+    });
+    TW.net.on('status',st=>{
+      if(!st||st.state!=='connected')return;
+      // a new room (created / joined): inbound dedupe state belongs to the old room's senders → start clean
+      if(st.detail==='host'||st.detail==='guest'){netReset();return;}
+      // my own channel came back (events sent meanwhile were queued by net.js and are flushed now):
+      // the guest asks for a sync, the host pushes one (the guest answers with its own state → both sides reconcile)
+      if(st.detail==='reconnected'&&S&&S.netMode==='online'){if(isHost())sendSync();else netEv({t:'syncReq'});}
+    });
+  }catch(e){logErr('net.hook',e);}
 }
+// level scripts / art report fails for the hint ladder with TW.emit('fail', {why}); the engine's own have engine:true
+TW.on('fail',d=>{if(d&&d.engine)return;if(S&&S.mode==='play')addFail(String((d&&d.why)||'level'),true);});
 const firstId=chapterOrder()[0];
-loadChapter(TW.chapters[firstId]);S=makeState();layout();updateCams(0,true);
+titleState();
 if(TW.ui&&TW.ui.init){try{TW.ui.init(TW.game);}catch(e){console.error(e);fallbackStart();}}else fallbackStart();
 let last=performance.now(),acc=0,loopPaused=false;
 function frame(now){
-  const dt=Math.min(0.1,(now-last)/1000);last=now;
+  const raw=(now-last)/1000,dt=Math.min(0.1,raw);last=now;
+  if(raw>0)FPS+=(1/raw-FPS)*0.08;
   if(!loopPaused){acc+=dt;let n=0;while(acc>=STEP&&n<8){update(STEP);acc-=STEP;n++;}if(n===8)acc=0;}
   if(!(TW.intro&&TW.intro.active))render();requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game={ART,panel:w=>panels[w],S:()=>S,update:n=>{for(let i=0;i<(n||1);i++)update(STEP);},T:TST,latch,start:id=>startChapter(id||firstId),pause:v=>{loopPaused=v;},render,api,CH:()=>CH};
+window.__game={ART,panel:w=>panels[w],S:()=>S,update:n=>{for(let i=0;i<(n||1);i++)update(STEP);},T:TST,latch,start:id=>startChapter(id||firstId),pause:v=>{loopPaused=v;},render,api,CH:()=>CH,
+  // Phase 1 test hooks
+  CHAP:()=>CHAP,frame:()=>FI,onNet,CFG,NET,debugInfo:()=>debugInfo()};
 })();

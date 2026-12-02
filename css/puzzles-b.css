@@ -29,6 +29,45 @@
 .twpzb-num{font-family:var(--twpzb-serif);font-size:13px;line-height:1;color:var(--twpzb-dim)}
 .twpzb-lbl{font-family:var(--twpzb-serif);font-size:17px;line-height:1.1;letter-spacing:.04em;color:var(--twpzb-ink)}
 
+/* ---------- wordless labels (Phase 1): pictograms from TW.pzkit, animal glyphs, colour marks ---------- */
+.twpzb-head .twpzb-how{flex:1 1 auto;min-width:0;padding:0}
+.twpzb-how .twpz-ico{height:26px}
+.twpzb-head .twpzb-how .twpz-ico{height:24px}
+.twpzb-how .twpz-ico--see,.twpzb-how .twpz-ico--speak{color:var(--twpz-red-text,#e0484e)}
+.twpzb-how .twpz-ico--hear{color:var(--twpzb-blue)}
+.twpzb-note.twpz-pict,.twpzb-cap.twpz-pict{color:var(--twpzb-dim);justify-content:center}
+.twpzb-note.twpz-pict .twpz-ico,.twpzb-cap.twpz-pict .twpz-ico{height:18px}
+.twpzb-lbl{display:flex;justify-content:center;line-height:0}
+.twpzb-animal{display:block;width:auto;height:34px;fill:currentColor;overflow:visible}
+.twpzb-animal .s{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.twpzb-mark{display:block;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.twpzb-stone{display:flex;align-items:center;justify-content:center}
+.twpzb-stone .twpzb-mark{width:38%;height:auto;aspect-ratio:1}
+.twpzb-go .twpz-ico,.twpzb-ghost .twpz-ico{display:block;height:26px;width:auto;margin:auto;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.twpzb-ghost .twpz-ico{stroke-width:1.8;height:24px}
+/* riddle rule pictograms */
+.twpzb-pic{display:flex;align-items:center;gap:6px;min-width:0}
+.twpzb-tok{
+  position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:23px;
+  border-radius:52% 48% 46% 54% / 58% 54% 46% 42%;
+  background:radial-gradient(circle at 34% 30%,var(--sh,#888) 0,var(--sf,#555) 50%,var(--sf,#555) 70%);
+  box-shadow:0 0 0 1px rgba(239,233,220,.5),inset 0 -2px 4px rgba(0,0,0,.3);
+}
+.twpzb-tok .twpzb-mark{width:16px;height:16px;stroke-width:2.6}
+.twpzb-tok--empty{background:transparent;box-shadow:none;border:1.5px dashed rgba(239,233,220,.38)}
+.twpzb-tok--ring{background:transparent;box-shadow:none;border:1.8px solid rgba(239,233,220,.8)}
+.twpzb-tok--same{background:repeating-linear-gradient(135deg,rgba(239,233,220,.75) 0 2px,transparent 2px 5px);box-shadow:0 0 0 1.5px rgba(239,233,220,.75)}
+.twpzb-tri{position:relative;display:inline-flex;gap:4px;padding:2px 3px;border-radius:9px;background:rgba(0,0,0,.25)}
+.twpzb-tri--edges{margin-top:7px}
+.twpzb-tri--edges::before{content:"";position:absolute;left:16px;right:16px;top:-7px;height:8px;border:1.6px solid rgba(239,233,220,.75);border-bottom:0;border-radius:8px 8px 0 0}
+.twpzb-op{flex:none;font-family:var(--twpzb-serif);font-size:19px;line-height:1;color:var(--twpzb-dim)}
+.twpzb-n{flex:none;font-family:var(--twpzb-serif);font-size:20px;line-height:1;color:#fff}
+.twpzb-pic--else{gap:7px;padding-left:4px}
+.twpzb-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--twpzb-dim)}
+.twpzb-rule .twpzb-arrow{margin-left:auto}
+.twpzb-tcap{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--twpzb-dim)}
+.twpzb-tcap .twpz-ico{height:22px}
+
 /* ---------- buttons ---------- */
 .twpzb-root button{
   -webkit-appearance:none;appearance:none;margin:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;
@@ -147,6 +186,8 @@ button.twpzb-bone:active:not(:disabled){background:rgba(255,255,255,.1);transfor
 /* ---------- smaller landscape phones (body below ≈ 270 tall / 700 wide) ---------- */
 @media (max-height:370px){
   .twpzb-root{gap:6px}
+  .twpzb-how .twpz-ico,.twpzb-head .twpzb-how .twpz-ico{height:22px}
+  .twpzb-note.twpz-pict .twpz-ico,.twpzb-cap.twpz-pict .twpz-ico,.twpzb-tcap .twpz-ico{height:18px}
   .twpzb-say{font-size:18px}
   .twpzb-hint{font-size:12px}
   .twpzb-mat{padding:8px 12px}
@@ -165,6 +206,7 @@ button.twpzb-bone:active:not(:disabled){background:rgba(255,255,255,.1);transfor
   .twpzb-digit{height:44px;font-size:32px}
   .twpzb-wheel{gap:3px}
   .twpzb-lbl{font-size:15px}
+  .twpzb-animal{height:28px}
   .twpzb-tile{width:76px;height:84px}
   .twpzb-tile .twpzb-sym{width:52px;height:52px}
   .twpzb-keys{grid-auto-rows:minmax(44px,1fr);gap:6px}

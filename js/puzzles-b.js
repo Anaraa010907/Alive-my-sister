@@ -25,7 +25,25 @@ const reduced = () => { try { return window.matchMedia && matchMedia('(prefers-r
 function mk(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function btn(cls, html, aria){ const b = mk('button', cls); b.type = 'button'; if (html != null) b.innerHTML = html; if (aria) b.setAttribute('aria-label', aria); return b; }
 function rootEl(kind, mode){ const r = mk('div', 'twpzb-root twpzb-' + kind + ' twpzb-' + mode); r.setAttribute('data-kind', kind); r.setAttribute('data-mode', mode); return r; }
-function headEl(say, hint){ const h = mk('div', 'twpzb-head'); h.appendChild(mk('p', 'twpzb-say', say)); if (hint) h.appendChild(mk('p', 'twpzb-hint', hint)); return h; }
+// ---------- wordless labels (Phase 1): designer A's icon kit (TW.pzkit, js/puzzles.js loads first) ----------
+const KIT = () => TW.pzkit || null;
+const icoHTML = name => { const k = KIT(); return k && k.iconSvg ? k.iconSvg(name) : ''; };
+function ic(name, cls, aria){
+  const k = KIT(); if (k && k.icon) return k.icon(name, cls, null, aria);
+  const s = mk('span', 'twpz-i' + (cls ? ' ' + cls : '')); if (aria){ s.setAttribute('role', 'img'); s.setAttribute('aria-label', aria); } else s.setAttribute('aria-hidden', 'true'); return s;
+}
+function pc(aria, parts, cls){
+  const k = KIT(); if (k && k.pict) return k.pict(null, aria, parts, cls);
+  const p = mk('div', 'twpz-pict' + (cls ? ' ' + cls : '')); if (aria){ p.setAttribute('role', 'img'); p.setAttribute('aria-label', aria); } return p;
+}
+// head: a pictogram (how to play); say + hint live on as its Mongolian aria-label
+function headEl(say, hint, parts){
+  const h = mk('div', 'twpzb-head');
+  if (parts){ h.appendChild(pc(say + (hint ? '. ' + hint : ''), parts, 'twpzb-how')); return h; }
+  h.appendChild(mk('p', 'twpzb-say', say)); if (hint) h.appendChild(mk('p', 'twpzb-hint', hint)); return h;
+}
+// icon-only buttons keep their Mongolian word as aria-label
+const ICO_GO = () => icoHTML('check'), ICO_CLR = () => icoHTML('erase');
 function nudge(node, kf, ms){ if (!node || !node.animate || reduced()) return; try { node.animate(kf, {duration: ms || 220, easing: 'ease-out'}); } catch (_){} }
 // Guard: the first confirm decides; success()/fail() exactly once, every button is disabled afterwards.
 function finisher(api, root){
@@ -84,6 +102,19 @@ const BONES = [
   {name: 'хонь',  o: 'M10 70Q10 36 50 32Q90 36 90 70Q88 86 50 86Q12 86 10 70Z', d: 'M26 58Q50 42 74 58M43 71Q50 75 57 71', h: ''},
   {name: 'ямаа',  o: 'M10 70Q10 38 32 35Q44 34 50 47Q56 34 68 35Q90 38 90 70Q88 86 50 86Q12 86 10 70Z', d: 'M50 47L50 57', h: 'M33 68A17 8 0 1 0 67 68A17 8 0 1 0 33 68Z'}
 ];
+// The four sides carry animal names (морь, тэмээ, хонь, ямаа): drawn as small silhouettes instead of words,
+// so players can still say «морь» or «тэмээ» to each other. Filled shapes in a 32×24 box, facing right.
+const ANIMALS = [
+  // морь — horse: arched neck, mane, long tail
+  '<path d="M7 10.6C7 8.9 8.4 8 10.4 8H19.6C20.8 6.3 21.9 4.5 23.4 3.2L25 2.5l1.2.9 3.3 3.3c.6.6.2 1.6-.7 1.5l-2.5-.5-1.7 2.6c0 1.9-.6 3.5-1.9 4.3v6.2h-1.6l-.4-5.5H13l-.6 5.5h-1.6l-.4-5.8C8.4 14.4 7 12.9 7 10.6z"/><path d="M7.5 9.4C5.1 9.8 4.1 12.3 3.8 15.8 5.2 14.2 6.4 12.8 7.7 12.1z"/>',
+  // тэмээ — camel: two humps, long neck
+  '<path d="M5 12.2c0-1.7.9-2.6 2.2-2.9.9-3 2.6-3.9 4-2 .7.9 1.2 1.2 1.8 1.1.9-2.7 2.7-3.4 3.9-1.4.6 1.1 1.2 2 2.2 2.4l2.5.4c1-1.9 1.8-3.8 2.9-5l2.3-.4 2 1.6-1 1.2-1.4-.4c-.8 2.3-2 4.9-3.6 6.5-.9.8-1.8 1.2-2.5 1.4v6.1h-1.6l-.4-5.8h-7.6l-.6 5.8H8.4L8 14.8C6 14.2 5 13.4 5 12.2z"/><path d="M5.3 11.4l-1.7 3.4 1 .3 1.1-2.4z"/>',
+  // хонь — sheep: woolly round body, small head with an ear
+  '<path d="M6.6 14.8c-2 0-2.6-2.4-1.1-3.4-.4-2 1.6-3.2 3.2-2.4.8-1.8 3.4-2.2 4.6-.6 1.2-1.4 3.8-1 4.4.8 1.8-.2 3.2 1.6 2.4 3.2 1 1.4-.2 3.4-2 2.8l-10.4.2z"/><path d="M19.8 9.4c1-1.4 3.8-1.6 5.6-.2 1 .8.8 2.4-.4 2.8l-2.4.4c-1.4 0-2.6-1.2-2.8-3zM21.6 8.8l-1.5-1.7 1.9.6z"/><path d="M8.3 14.4h1.6v6.4H8.3zM11.3 14.4h1.6v6.4h-1.6zM15.3 14.4h1.6v6.4h-1.6zM18.1 14.4h1.6v6.4h-1.6z"/>',
+  // ямаа — goat: thin body, swept-back horns, beard, short raised tail
+  '<path d="M7 11.1c0-1.4 1-2.3 2.6-2.3h10l1.8-2c.4-.6 1.2-.8 1.8-.6l2.8 1.2c.8.4 1 1.2.4 1.8l-2.2 1-1.2 1.6-.6 2.2-.8.6v6.2h-1.4l-.4-5.6h-8l-.6 5.6H9.8l-.4-6C8 14.2 7 12.9 7 11.1z"/><path d="M24.4 10.1l.5 3.5-1.4-2z"/><path d="M7.3 9.7L5.5 7.6l.3 2.4z"/><path class="s" d="M22.4 6.6C21.8 4.2 20 3 17.8 3.3"/>'
+];
+const animalSVG = i => '<svg class="twpzb-animal" viewBox="0 0 32 24" aria-hidden="true" focusable="false">' + (ANIMALS[i] || '') + '</svg>';
 function boneSVG(i){
   const b = BONES[i];
   return '<svg class="twpzb-bonesvg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
@@ -126,10 +157,10 @@ const shagaiAnswer = d => d.answer.map(i => BONES[i].name).join(', ');
 function shagaiSolve(el, data, api){
   data = data && data.answer ? data : genShagai(seeded(1));
   const root = rootEl('shagai', 'solve'), fin = finisher(api, root), cur = data.start.slice();
-  root.appendChild(headEl('Шагайг эргүүл', 'Найзынхаа хэлснээр тааруул. Дарах бүрт шагай эргэнэ.'));
+  root.appendChild(headEl('Шагайг эргүүл', 'Найзынхаа хэлснээр тааруул. Дарах бүрт шагай эргэнэ.', ['tap', 'rotate']));
   const mat = mk('div', 'twpzb-mat twpzb-shake');
   const paint = (b, i) => {
-    b.innerHTML = '<span class="twpzb-num">' + (i + 1) + '</span>' + boneSVG(cur[i]) + '<span class="twpzb-lbl">' + BONES[cur[i]].name + '</span>';
+    b.innerHTML = '<span class="twpzb-num">' + (i + 1) + '</span>' + boneSVG(cur[i]) + '<span class="twpzb-lbl">' + animalSVG(cur[i]) + '</span>';
     b.setAttribute('data-side', String(cur[i]));
     b.setAttribute('aria-label', (i + 1) + '-р шагай: ' + BONES[cur[i]].name + '. Эргүүлэх');
   };
@@ -144,8 +175,8 @@ function shagaiSolve(el, data, api){
   }
   root.appendChild(mat);
   const foot = mk('div', 'twpzb-foot');
-  foot.appendChild(mk('p', 'twpzb-note', 'Зүүнээс баруун тийш: 1, 2, 3, 4'));
-  const go = btn('twpzb-go', 'Батлах');
+  foot.appendChild(pc('Зүүнээс баруун тийш: 1, 2, 3, 4', ['order'], 'twpzb-note'));
+  const go = btn('twpzb-go', ICO_GO(), 'Батлах');
   go.addEventListener('click', () => fin.finish(cur.every((v, k) => v === data.answer[k])));
   foot.appendChild(go); root.appendChild(foot);
   mount(el, root);
@@ -154,15 +185,16 @@ function shagaiSolve(el, data, api){
 function shagaiClue(el, data, api){
   data = data && data.answer ? data : genShagai(seeded(1));
   const root = rootEl('shagai', 'clue');
-  root.appendChild(headEl('Шагайг найздаа хэл', 'Найз чинь дөрвөн шагайгаа яг ингэж буулгах ёстой.'));
+  root.appendChild(headEl('Шагайг найздаа хэл', 'Найз чинь дөрвөн шагайгаа яг ингэж буулгах ёстой.', ['k-shagai', 'order']));
   const mat = mk('div', 'twpzb-mat');
   data.answer.forEach((s, i) => {
     const d = mk('div', 'twpzb-bone twpzb-ro'); d.setAttribute('data-side', String(s));
-    d.innerHTML = '<span class="twpzb-num">' + (i + 1) + '</span>' + boneSVG(s) + '<span class="twpzb-lbl">' + BONES[s].name + '</span>';
+    d.setAttribute('role', 'img'); d.setAttribute('aria-label', (i + 1) + '-р шагай: ' + BONES[s].name);
+    d.innerHTML = '<span class="twpzb-num">' + (i + 1) + '</span>' + boneSVG(s) + '<span class="twpzb-lbl">' + animalSVG(s) + '</span>';
     mat.appendChild(d);
   });
   root.appendChild(mat);
-  const foot = mk('div', 'twpzb-foot'); foot.appendChild(mk('p', 'twpzb-note', 'Зүүнээс баруун тийш: 1, 2, 3, 4')); root.appendChild(foot);
+  const foot = mk('div', 'twpzb-foot'); foot.appendChild(pc('Зүүнээс баруун тийш: 1, 2, 3, 4', ['order'], 'twpzb-note')); root.appendChild(foot);
   mount(el, root);
   return () => {};
 }
@@ -279,37 +311,61 @@ function genRiddle(rand){
   if (start.join('') === answer) start = [(start[0] + 5) % 10, start[1]];
   return {stones: best, rules: [A, B], answer, start};
 }
-function partsEl(parts){
-  const span = mk('span', 'twpzb-cond');
-  parts.forEach(p => {
-    if (typeof p === 'string'){ span.appendChild(document.createTextNode(p)); return; }
-    const w = mk('span', 'twpzb-cw', COLS[p.c].name); w.style.setProperty('--sw', COLS[p.c].fill); w.setAttribute('data-c', String(p.c));
-    span.appendChild(w);
-  });
-  return span;
+// Colour is never the only cue: every colour also has a carved mark (said aloud as easily as the colour).
+// хар = square, цагаан = circle, улаан = triangle (fire), хөх = waves (water), шар = rays (sun).
+const MARKS = [
+  '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1.2"/>',
+  '<circle cx="12" cy="12" r="5.8"/>',
+  '<path d="M12 5.4l6.8 11.8H5.2z"/>',
+  '<path d="M4.6 9.6q3.7-3.2 7.4 0t7.4 0M4.6 15.2q3.7-3.2 7.4 0t7.4 0"/>',
+  '<path d="M12 4.6v14.8M5.6 8.3l12.8 7.4M18.4 8.3l-12.8 7.4"/>'
+];
+const MARK_INK = ['rgba(239,233,220,.88)', 'rgba(20,18,15,.8)', 'rgba(255,238,232,.92)', 'rgba(236,242,255,.92)', 'rgba(44,32,6,.82)'];
+const markSVG = c => '<svg class="twpzb-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="color:' + MARK_INK[c] + '">' + (MARKS[c] || '') + '</svg>';
+// a small stone token for the rule pictograms
+function tokEl(c){ const t = mk('span', 'twpzb-tok'); t.setAttribute('data-c', String(c)); t.style.setProperty('--sf', COLS[c].fill); t.style.setProperty('--sh', COLS[c].hi); t.innerHTML = markSVG(c); return t; }
+const tokHollow = kind => mk('span', 'twpzb-tok twpzb-tok--' + kind);
+const opEl = t => mk('span', 'twpzb-op', t);
+// Rule as a pictogram (digits and maths signs only, no words): ● = 2 · ● = 0 · ● ≥ 1 · ● > ● · [◌●◌] · ◯≠◯≠◯ · [▨◌▨] · •••
+function rulePict(r){
+  const w = mk('span', 'twpzb-cond twpzb-pic'); w.setAttribute('aria-hidden', 'true');
+  const add = n => { w.appendChild(n); return n; };
+  const tri = cls => add(mk('span', 'twpzb-tri' + (cls ? ' ' + cls : '')));
+  switch (r.type){
+    case 'two': add(tokEl(r.c)); add(opEl('=')); add(mk('span', 'twpzb-n', '2')); break;
+    case 'none': add(tokEl(r.c)); add(opEl('=')); add(mk('span', 'twpzb-n', '0')); break;
+    case 'any': add(tokEl(r.c)); add(opEl('≥')); add(mk('span', 'twpzb-n', '1')); break;
+    case 'more': add(tokEl(r.c)); add(opEl('>')); add(tokEl(r.c2)); break;
+    case 'pos': { const t = tri(); for (let k = 0; k < 3; k++) t.appendChild(k === r.pos ? tokEl(r.c) : tokHollow('empty')); break; }
+    case 'diff': add(tokHollow('ring')); add(opEl('≠')); add(tokHollow('ring')); add(opEl('≠')); add(tokHollow('ring')); break;
+    case 'edges': { const t = tri('twpzb-tri--edges'); t.appendChild(tokHollow('same')); t.appendChild(tokHollow('empty')); t.appendChild(tokHollow('same')); break; }
+    default: w.classList.add('twpzb-pic--else'); for (let k = 0; k < 3; k++) add(mk('span', 'twpzb-dot'));
+  }
+  return w;
 }
 function stoneEl(c, i){
   const f = mk('div', 'twpzb-stonebox');
+  f.setAttribute('role', 'img'); f.setAttribute('aria-label', (i + 1) + ': ' + COLS[c].name + ' чулуу');
   f.appendChild(mk('span', 'twpzb-num', String(i + 1)));
   const s = mk('div', 'twpzb-stone'); s.setAttribute('data-c', String(c));
   s.style.setProperty('--sf', COLS[c].fill); s.style.setProperty('--sh', COLS[c].hi);
   s.style.borderRadius = ['52% 48% 46% 54% / 58% 54% 46% 42%', '46% 54% 50% 50% / 52% 60% 40% 48%', '55% 45% 52% 48% / 50% 46% 54% 50%'][i % 3];
+  s.innerHTML = markSVG(c);
   f.appendChild(s);
-  f.appendChild(mk('span', 'twpzb-lbl', COLS[c].name));
   return f;
 }
 function riddleSolve(el, data, api){
   data = data && data.stones ? data : genRiddle(seeded(1));
   const root = rootEl('riddle', 'solve'), fin = finisher(api, root), cur = data.start.slice();
-  root.appendChild(headEl('Тоог тохируул', 'Өнгийг найздаа хэл, түүний хэлсэн тоог тавиад батал.'));
+  root.appendChild(headEl('Тоог тохируул', 'Өнгийг найздаа хэл, түүний хэлсэн тоог тавиад батал.', ['see', 'stones', '>', 'speak', '|', 'hear', 'digits', '>', 'updown']));
   const wrap = mk('div', 'twpzb-rid');
   const box = mk('div', 'twpzb-stones');
-  box.appendChild(mk('p', 'twpzb-cap', 'Зүүнээс баруун тийш'));
+  box.appendChild(pc('Зүүнээс баруун тийш', ['order'], 'twpzb-cap'));
   const row = mk('div', 'twpzb-stonerow');
   data.stones.forEach((c, i) => row.appendChild(stoneEl(c, i)));
   box.appendChild(row); wrap.appendChild(box);
   const dial = mk('div', 'twpzb-dial twpzb-shake');
-  dial.appendChild(mk('p', 'twpzb-cap', 'Тоо'));
+  dial.appendChild(pc('Тоо', ['digits'], 'twpzb-cap'));
   const wheels = mk('div', 'twpzb-wheels');
   const outs = [];
   [0, 1].forEach(w => {
@@ -324,7 +380,7 @@ function riddleSolve(el, data, api){
     col.appendChild(up); col.appendChild(out); col.appendChild(dn); wheels.appendChild(col);
   });
   dial.appendChild(wheels);
-  const go = btn('twpzb-go', 'Батлах');
+  const go = btn('twpzb-go', ICO_GO(), 'Батлах');
   go.addEventListener('click', () => fin.finish(cur.join('') === data.answer));
   dial.appendChild(go);
   wrap.appendChild(dial); root.appendChild(wrap);
@@ -334,14 +390,18 @@ function riddleSolve(el, data, api){
 function riddleClue(el, data, api){
   data = data && data.rules ? data : genRiddle(seeded(1));
   const root = rootEl('riddle', 'clue');
-  root.appendChild(headEl('Чулуунуудын өнгийг асуу', 'Хүснэгт бүрийг дээрээс доош унш: эхний таарсан мөрийн цифр.'));
+  root.appendChild(headEl('Чулуунуудын өнгийг асуу', 'Хүснэгт бүрийг дээрээс доош унш: эхний таарсан мөрийн цифр.', ['hear', 'stones', '>', 'down', '>', 'speak', 'digits']));
   const tables = mk('div', 'twpzb-tables');
   data.rules.forEach((rules, ti) => {
     const tb = mk('div', 'twpzb-table'); tb.setAttribute('data-t', String(ti));
-    tb.appendChild(mk('p', 'twpzb-tcap', ti ? 'Хоёр дахь цифр' : 'Эхний цифр'));
+    const cap = mk('div', 'twpzb-tcap'); cap.setAttribute('role', 'img');
+    cap.setAttribute('aria-label', (ti ? 'Хоёр дахь цифр' : 'Эхний цифр') + '. Дээрээс доош: эхний таарсан мөр');
+    cap.appendChild(ic(ti ? 'digit2' : 'digit1')); cap.appendChild(ic('down'));
+    tb.appendChild(cap);
     rules.forEach((r, ri2) => {
       const line = mk('div', 'twpzb-rule' + (r.type === 'else' ? ' twpzb-else' : '')); line.setAttribute('data-r', String(ri2));
-      line.appendChild(partsEl(ruleParts(r)));
+      line.setAttribute('role', 'img'); line.setAttribute('aria-label', ruleText(r) + ' → ' + r.d);
+      line.appendChild(rulePict(r));
       line.appendChild(mk('span', 'twpzb-arrow', '→'));
       line.appendChild(mk('span', 'twpzb-dig', String(r.d)));
       tb.appendChild(line);
@@ -416,7 +476,7 @@ function splitView(el, data, api, readOnly){
   const wrap = mk('div', 'twpzb-sp');
   // mine: what I see and must say
   const mine = mk('div', 'twpzb-mine');
-  mine.appendChild(mk('p', 'twpzb-say', 'Тэмдгээ найздаа хэл'));
+  mine.appendChild(pc('Тэмдгээ найздаа хэл. Эдгээрийг зөвхөн чи харж байна.', ['see', '>', 'speak'], 'twpzb-how'));
   const tiles = mk('div', 'twpzb-tiles');
   data.show.forEach(p => {
     const tl = mk('div', 'twpzb-tile'); tl.setAttribute('data-p', String(p)); tl.setAttribute('data-s', String(data.code[p]));
@@ -424,14 +484,13 @@ function splitView(el, data, api, readOnly){
     tiles.appendChild(tl);
   });
   mine.appendChild(tiles);
-  mine.appendChild(mk('p', 'twpzb-note', 'Эдгээрийг зөвхөн чи харж байна.'));
   wrap.appendChild(mine);
   // theirs: what my partner tells me
   const theirs = mk('div', 'twpzb-theirs twpzb-shake');
-  theirs.appendChild(mk('p', 'twpzb-say', 'Найзынхаа тэмдгийг оруул'));
+  theirs.appendChild(pc('Найзынхаа тэмдгийг оруул', ['hear', '>', 'tap'], 'twpzb-how'));
   const top = mk('div', 'twpzb-slotrow');
   const val = [null, null], slots = [];
-  const go = btn('twpzb-go', 'Батлах'), clr = btn('twpzb-ghost', 'Арилгах');
+  const go = btn('twpzb-go', ICO_GO(), 'Батлах'), clr = btn('twpzb-ghost', ICO_CLR(), 'Арилгах');
   const paint = () => {
     slots.forEach((s, i) => {
       s.innerHTML = '<span class="twpzb-num">' + (data.need[i] + 1) + '</span>' + (val[i] == null ? '' : symSVG(val[i]));
@@ -463,7 +522,7 @@ function splitView(el, data, api, readOnly){
     keys.appendChild(k);
   });
   theirs.appendChild(keys);
-  if (readOnly) theirs.appendChild(mk('p', 'twpzb-note', 'Найзынхаа тэмдгийг хөшөөн дээр ◎ дарж оруулна.'));
+  if (readOnly) theirs.appendChild(pc('Найзынхаа тэмдгийг хөшөөн дээр ◎ дарж оруулна.', ['stele', '>', 'action'], 'twpzb-note'));
   wrap.appendChild(theirs);
   root.appendChild(wrap);
   paint();

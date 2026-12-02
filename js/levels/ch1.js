@@ -6,6 +6,7 @@ TW.chapters.ch1={
   id:'ch1',num:1,title:'Хил',
   endText:'Ах дүү хоёр бие биенээ анх удаа мэдэрлээ.\nГэвч хоёр ертөнцийн хил хаалттай хэвээр…',
   width:3300,start:[100,100],
+  noDeath:true,                       // chapter 1 has no deaths: falling / drowning → the sister's red ring pulls him back
   checkpoints:[[100,620,1010,1830,2370],[100,620,1200,1910,2370]],
   worlds:[
     {ground:[[-300,560],[610,800],[960,2150],[2350,3400]],

@@ -428,6 +428,58 @@
   .twui-rot-phone{animation:none;transform:rotate(90deg)}
 }
 
+/* ---------- Phase 1: difficulty toggle (Хөнгөн / Энгийн) ---------- */
+.twui-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.twui-diff{display:inline-flex;align-items:center;gap:0;padding:0;border-radius:999px}
+/* each button is a 44px-tall touch target; the visible pill inside is smaller and quiet */
+.twui-diff-b{
+  -webkit-appearance:none;appearance:none;box-sizing:border-box;margin:0;min-height:44px;min-width:44px;padding:0 3px;
+  display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;font:inherit;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.twui-diff-t{
+  display:block;padding:5px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+  font-size:12.5px;line-height:18px;letter-spacing:.06em;color:rgba(232,228,218,.6);white-space:nowrap;
+  transition:background-color .15s,border-color .15s,color .15s;
+}
+.twui-diff-b.is-on .twui-diff-t{border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.12);color:#f4f0e6}
+/* the chosen one also gets a dot: never colour alone */
+.twui-diff-b.is-on .twui-diff-t::before{content:"";display:inline-block;width:5px;height:5px;margin:0 7px 1px -2px;border-radius:50%;background:currentColor;vertical-align:middle}
+@media (hover:hover){ .twui-diff-b:not(.is-on):hover .twui-diff-t{border-color:rgba(255,255,255,.34);color:#efe9dc} }
+.twui-diff-b:focus:not(:focus-visible){outline:none}
+.twui-diff-b:focus-visible{outline:none}
+.twui-diff-b:focus-visible .twui-diff-t{outline:2px solid var(--twui-title);outline-offset:2px}
+.twui-diff--title{position:absolute;left:max(14px,env(safe-area-inset-left,0px));bottom:max(4px,env(safe-area-inset-bottom,0px))}
+.twui-setrow{display:flex;align-items:flex-start;gap:18px;min-width:0}
+.twui-setcol{display:flex;flex-direction:column;min-width:0}
+.twui-setcol--ch{flex:1 1 auto}
+.twui-setcol--diff{flex:none}
+.twui-diff--room{margin:-2px 0 10px -3px}
+.twui-diff--room .twui-diff-t{font-size:14px;padding:6px 15px;color:rgba(240,236,226,.8)}
+.twui-guest-diff{margin-top:2px}
+
+/* ---------- Phase 1: part progress (segments; no list of parts) ---------- */
+.twui-pbar{display:flex;gap:3px;width:100%;max-width:180px;height:4px;margin-top:4px}
+.twui-pbar[hidden]{display:none}
+.twui-pbar i{flex:1 1 0;min-width:4px;border-radius:2px;background:rgba(232,228,218,.16)}
+.twui-pbar i.is-done{background:rgba(232,228,218,.7)}
+.twui-pbar i.is-cur{background:var(--twui-red);box-shadow:0 0 0 1px rgba(208,52,58,.35)}
+.twui-pbar--title{align-self:center;max-width:170px;margin-top:0}
+.twui-chap-body{flex:1 1 auto}
+.twui-chap-body .twui-pbar{margin-top:2px}
+
+@media (max-height:480px){
+  .twui-diff--room{margin-bottom:6px}
+  .twui-diff--room .twui-diff-t{font-size:13px;padding:5px 13px}
+  .twui-setrow{gap:14px}
+}
+@media (max-width:760px){
+  .twui-setrow{gap:8px}
+  .twui-diff--room .twui-diff-b{padding:0 1px}
+  .twui-diff--room .twui-diff-t{padding:5px 9px;font-size:12.5px;letter-spacing:.03em}
+}
+@media (prefers-reduced-motion:reduce){ .twui-diff-t{transition:none} }
+
 /* rewatch the opening film */
 .twui-linkbtn{display:inline-block;margin-top:6px;padding:6px 4px;background:none;border:0;color:rgba(232,228,218,.62);font:inherit;font-size:12.5px;letter-spacing:.04em;text-decoration:underline;text-decoration-color:rgba(232,228,218,.3);text-underline-offset:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .twui-linkbtn:hover,.twui-linkbtn:focus-visible{color:#f1ece0;text-decoration-color:currentColor}
